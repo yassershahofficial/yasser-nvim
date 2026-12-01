@@ -18,5 +18,13 @@ return {
         return 15
       end,
     },
+    keys = {
+      {
+        "<leader>tt",
+        "<cmd>ToggleTerm direction=horizontal<cr>",
+        mode = { "n", "t" },
+        desc = "Toggle terminal",
+      },
+    },
   },
 }

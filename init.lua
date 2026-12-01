@@ -160,7 +160,12 @@ local function toggle_cursor_agent()
 				vim.keymap.set("t", "<Esc>", "<Esc>", opts)
 				vim.keymap.set("t", "<S-Tab>", "<S-Tab>", opts)
 				-- Leave terminal mode with Ctrl-q (safe; Esc is for the agent).
-				vim.keymap.set("t", "<C-q>", "<C-\\><C-n>", vim.tbl_extend("force", opts, { desc = "Terminal normal mode" }))
+				vim.keymap.set(
+					"t",
+					"<C-q>",
+					"<C-\\><C-n>",
+					vim.tbl_extend("force", opts, { desc = "Terminal normal mode" })
+				)
 			end,
 		})
 	end

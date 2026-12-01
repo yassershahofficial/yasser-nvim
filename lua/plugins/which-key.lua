@@ -9,6 +9,7 @@ return {
         { "<leader>c", group = "code" },
         { "<leader>d", group = "debug" },
         { "<leader>f", group = "find" },
+        { "<leader>t", group = "terminal" },
       },
     },
     keys = {
