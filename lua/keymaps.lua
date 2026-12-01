@@ -4,7 +4,7 @@
 -- <leader>a / <A-a> / agent buffer maps  -> init.lua (Cursor Agent block)
 -- <leader>e                              -> lua/plugins/neotree.lua
 -- <leader>ff/fg/fb/fh                    -> lua/plugins/telescope.lua
--- <leader>tt                             -> lua/plugins/toggleterm.lua
+-- <leader>tt                             -> lua/plugins/toggleterm.lua (under editor)
 -- gd / gr / K / <leader>cr / <leader>ca  -> lua/plugins/lsp.lua
 -- <leader>cf                             -> lua/plugins/tools.lua
 -- <leader>gf / gl / [d / ]d              -> lua/plugins/none-ls.lua

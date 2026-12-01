@@ -116,7 +116,7 @@ end
 local agent_term = nil
 
 local function agent_width()
-	return math.max(40, math.floor(vim.o.columns * 0.42))
+	return math.max(30, math.floor(vim.o.columns * 0.42))
 end
 
 local function toggle_cursor_agent()
@@ -137,8 +137,12 @@ local function toggle_cursor_agent()
 	-- --force auto-allows tool/web prompts so y / Shift+Tab / Esc are not required in the split.
 	local cmd = string.format("%s --force", vim.fn.shellescape(bin))
 
+	local terms = require("toggleterm.terminal")
+	agent_term = terms.get(2, true)
 	if not agent_term then
 		agent_term = Terminal:new({
+			-- Keep Agent off shell id 1 so <leader>tt never targets this split.
+			count = 2,
 			cmd = cmd,
 			display_name = "cursor-agent",
 			direction = "vertical",
