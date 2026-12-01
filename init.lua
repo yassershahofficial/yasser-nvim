@@ -1,0 +1,179 @@
+--  Author : https://github.com/yassershahofficial
+-- Date : 11/9/2026
+-- This is complete code editor that contains all the necessary plugins to have the best programming experience
+-- Everything here are learn and copy from other programmer and AI
+
+-- basics(indention, numbering, blablaba)
+vim.opt.expandtab = true
+vim.opt.tabstop = 2
+vim.opt.softtabstop = 2
+vim.opt.shiftwidth = 2
+vim.opt.number = true
+vim.opt.relativenumber = true
+vim.opt.cursorline = true
+vim.opt.wildmenu = true
+vim.opt.wildmode = "longest:full,full"
+vim.opt.splitright = true
+vim.opt.splitbelow = true
+
+-- Global Keymapz
+vim.keymap.set("n", "<C-h>", "<C-w>h", { desc = "Go to Left Window" })
+vim.keymap.set("n", "<C-l>", "<C-w>l", { desc = "Go to Right Window" })
+vim.keymap.set("n", "<C-j>", "<C-w>j", { desc = "Go to Lower Window" })
+vim.keymap.set("n", "<C-k>", "<C-w>k", { desc = "Go to Upper Window" })
+vim.keymap.set({ "n", "v" }, "<C-a>", "ggVG", { desc = "Select all text" })
+vim.keymap.set("n", "<A-j>", "<cmd>m .+1<cr>==", { desc = "Move line down" })
+vim.keymap.set("n", "<A-k>", "<cmd>m .-2<cr>==", { desc = "Move line up" })
+vim.keymap.set("v", "<A-j>", ":m '>+1<cr>gv=gv", { desc = "Move block down" })
+vim.keymap.set("v", "<A-k>", ":m '<-2<cr>gv=gv", { desc = "Move block up" })
+vim.keymap.set(
+	"n",
+	"E",
+	"<cmd>lua vim.diagnostic.open_float({ focusable = true })<CR>",
+	{ desc = "Open diagnostic float" }
+)
+
+-- Bootstrap lazy.nvim
+local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
+if not (vim.uv or vim.loop).fs_stat(lazypath) then
+	local lazyrepo = "https://github.com/folke/lazy.nvim.git"
+	local out = vim.fn.system({ "git", "clone", "--filter=blob:none", "--branch=stable", lazyrepo, lazypath })
+	if vim.v.shell_error ~= 0 then
+		vim.api.nvim_echo({
+			{ "Failed to clone lazy.nvim:\n", "ErrorMsg" },
+			{ out, "WarningMsg" },
+			{ "\nPress any key to exit..." },
+		}, true, {})
+		vim.fn.getchar()
+		os.exit(1)
+	end
+end
+vim.opt.rtp:prepend(lazypath)
+
+vim.g.mapleader = " "
+vim.g.maplocalleader = "\\"
+
+-- Setup lazy.nvim
+require("lazy").setup({
+	spec = {
+		{ import = "plugins" },
+	},
+	install = { colorscheme = { "habamax" } },
+	checker = { enabled = true },
+})
+
+-- Windows clipboard
+vim.opt.clipboard = "unnamedplus"
+
+if vim.fn.has("wsl") == 1 then
+	vim.g.clipboard = {
+		name = "win32yank-wsl",
+		copy = {
+			["+"] = "win32yank.exe -i --crlf",
+			["*"] = "win32yank.exe -i --crlf",
+		},
+		paste = {
+			["+"] = "win32yank.exe -o --lf",
+			["*"] = "win32yank.exe -o --lf",
+		},
+		cache_enabled = 0,
+	}
+end
+
+-- Faster leader cancel so accidental Space presses feel less sticky in normal mode.
+vim.opt.timeoutlen = 400
+
+-- Cursor Agent: right vertical split
+-- Space a only in normal mode (never in terminal, or typing " a..." would toggle it).
+-- Alt-a works in normal and terminal without eating Space while you write.
+local function cursor_agent_bin()
+	-- Prefer real Cursor Agent. ~/.local/bin/agent may be overwritten by other tools (e.g. Grok).
+	local pattern = vim.fn.expand("~/.local/share/cursor-agent/versions") .. "/*/cursor-agent"
+	local versions = vim.fn.glob(pattern, false, true)
+	table.sort(versions)
+	if #versions > 0 and vim.fn.executable(versions[#versions]) == 1 then
+		return versions[#versions]
+	end
+
+	local candidates = {
+		vim.fn.expand("~/.local/bin/cursor-agent"),
+		vim.fn.expand("~/.local/bin/agent"),
+		"cursor-agent",
+		"agent",
+	}
+	for _, bin in ipairs(candidates) do
+		if vim.fn.executable(bin) == 1 then
+			-- Skip Grok hijack of the agent name.
+			local resolved = vim.fn.resolve(bin)
+			if not tostring(resolved):find("%.grok/", 1, true) then
+				return bin
+			end
+		end
+	end
+	return nil
+end
+
+local agent_term = nil
+
+local function agent_width()
+	return math.max(40, math.floor(vim.o.columns * 0.42))
+end
+
+local function toggle_cursor_agent()
+	local bin = cursor_agent_bin()
+	if not bin then
+		vim.notify("Cursor agent not found. Install Cursor CLI, then run: agent login", vim.log.levels.ERROR)
+		return
+	end
+
+	local ok, Terminal = pcall(function()
+		return require("toggleterm.terminal").Terminal
+	end)
+	if not ok or not Terminal then
+		vim.notify("toggleterm.nvim is not available", vim.log.levels.ERROR)
+		return
+	end
+
+	-- --force auto-allows tool/web prompts so y / Shift+Tab / Esc are not required in the split.
+	local cmd = string.format("%s --force", vim.fn.shellescape(bin))
+
+	if not agent_term then
+		agent_term = Terminal:new({
+			cmd = cmd,
+			display_name = "cursor-agent",
+			direction = "vertical",
+			hidden = true,
+			close_on_exit = true,
+			start_in_insert = true,
+			on_open = function(term)
+				-- Force width every open; toggleterm defaults vertical size to 12 cols.
+				vim.cmd("vertical resize " .. agent_width())
+				vim.cmd("startinsert!")
+
+				local opts = { buffer = term.bufnr, silent = true, nowait = true }
+				-- Do not map <leader> here: Space+letter while chatting closes the split.
+				vim.keymap.set({ "n", "t" }, "<A-a>", function()
+					term:toggle(agent_width())
+				end, vim.tbl_extend("force", opts, { desc = "Toggle Cursor Agent" }))
+
+				-- Forward Esc / Shift-Tab to the agent TUI instead of Neovim stealing them.
+				vim.keymap.set("t", "<Esc>", "<Esc>", opts)
+				vim.keymap.set("t", "<S-Tab>", "<S-Tab>", opts)
+				-- Leave terminal mode with Ctrl-q (safe; Esc is for the agent).
+				vim.keymap.set("t", "<C-q>", "<C-\\><C-n>", vim.tbl_extend("force", opts, { desc = "Terminal normal mode" }))
+			end,
+		})
+	end
+
+	agent_term:toggle(agent_width())
+end
+
+vim.keymap.set("n", "<leader>a", toggle_cursor_agent, {
+	desc = "Toggle Cursor Agent (right split)",
+	silent = true,
+})
+
+vim.keymap.set({ "n", "t" }, "<A-a>", toggle_cursor_agent, {
+	desc = "Toggle Cursor Agent (safe in terminal)",
+	silent = true,
+})
