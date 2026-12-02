@@ -4,13 +4,14 @@
 
 <h1 align="center">y-nvim</h1>
 
-y-nvim is a lightweight, modular and performance-focused Neovim configuration for developers transitioning from VS Code to a terminal-based IDE workflow. Features lazy-loaded plugins, LSP, autocompletion, Treesitter, code formatting, linting, DAP debugging, fuzzy search, file-tree navigation, terminal integration, PlatformIO and CLI Agent support. Built for fast startup, efficient resource usage, and a streamlined development workflow across software and embedded systems.
+y-nvim is a lightweight, modular Neovim config for a terminal IDE workflow: lazy-loaded plugins, multi-theme, startup dashboard, LSP, completion, Treesitter, format/lint, DAP, fuzzy find, file tree, ToggleTerm, PlatformIO and Cursor Agent. Tuned for fast startup and day to day coding including embedded work.
 
 ## Table of Contents
 
 - [Installation](#installation)
-- [Structure](#structure)
 - [Features](#features)
+- [Theme](#theme)
+- [Dashboard](#dashboard)
 - [Keymaps](#keymaps)
 
 ## Installation
@@ -21,8 +22,10 @@ Requirements (Debian / Ubuntu / WSL apt examples):
 - Git (`sudo apt install git`)
 - A Nerd Font for icons (install from [Nerd Fonts](https://www.nerdfonts.com/), then set that font in your terminal)
 - `make` and a C compiler for telescope-fzf-native (`sudo apt install build-essential`)
+- `ripgrep` for Telescope live grep (`sudo apt install ripgrep`)
 - Optional on WSL: [win32yank](https://github.com/equalsraf/win32yank) for Windows clipboard sync (download the release binary and put `win32yank.exe` on your `PATH`)
 - Optional: Cursor Agent CLI for the agent split (install from [Cursor](https://cursor.com/) docs / CLI)
+- Optional: PlatformIO Core for embedded workflows
 
 If your distro's `neovim` package is older than 0.10, install a newer build from the [Neovim releases](https://github.com/neovim/neovim/releases) or your distro's backports / PPA instead of relying on the default apt version.
 
@@ -37,7 +40,7 @@ nvim
 
 On first launch, lazy.nvim bootstraps itself and installs the plugins. Mason then installs language servers, formatters, and linters as needed. You do not need a manual plugin install step.
 
-You still install system tools (Neovim, Git, Nerd Font, compiler toolchain) and optional CLIs (win32yank, Agent, PlatformIO) if you want those workflows.
+You still install system tools (Neovim, Git, Nerd Font, compiler toolchain, ripgrep) and optional CLIs (win32yank, Cursor Agent, PlatformIO) if you want those workflows.
 
 If you already keep this repo as `~/.config/nvim`, pull the latest changes instead:
 
@@ -47,24 +50,32 @@ git pull
 nvim
 ```
 
-## Structure
-
-```text
-init.lua              # leaders bootstrap via options, lazy.nvim, keymaps, Cursor Agent
-lua/options.lua       # leaders, editor options, clipboard, timeoutlen
-lua/keymaps.lua       # global maps + index of plugin-owned maps
-lua/plugins/          # lazy.nvim plugin specs
-```
-
 ## Features
 
+### Core
+
 - Plugin management with lazy.nvim
-- Modular config: options and global keymaps extracted from `init.lua`
-- Catppuccin Mocha colorscheme
-- Lualine statusline with git and diagnostics
-- Neo-tree file explorer
-- Neo-tree shows dotfiles and gitignored files by default
+- Modular layout under `lua/plugins` and `lua/theme`
+- Startup dashboard with Ynvim logo and quick actions
+- which-key popup for discovering keymaps (groups for code, debug, find, toggle)
+- Buffer-local keymap help with `<leader>?`
+- Sensible defaults: relative numbers, cursorline, 2-space indent, WSL clipboard
+- Faster leader cancel (`timeoutlen` 400ms)
+- Window navigation with Ctrl-h/j/k/l and line move with Alt-j/k
+- Select all with Ctrl-a
+- Diagnostic float with `E`
+
+### UI and navigation
+
+- Multi-theme picker (`<leader>th`) with live preview across Catppuccin, Tokyo Night, Gruvbox, and Rose Pine
+- Advanced theme options (transparency, dim inactive, floats, italics/bold) filtered by the active theme family
+- Theme choice and options persist across sessions
+- Lualine statusline with git and diagnostics (theme-aware)
+- Neo-tree file explorer (dotfiles and gitignored files visible by default)
 - Telescope fuzzy finder for files, grep, buffers, and help (`<leader>f*`)
+
+### Editing and language tooling
+
 - Treesitter syntax highlighting and indentation
 - LSP via Mason and nvim-lspconfig (Lua, Python, TypeScript, HTML, CSS, C/C++)
 - Autocomplete with nvim-cmp, LuaSnip, and friendly-snippets
@@ -72,8 +83,11 @@ lua/plugins/          # lazy.nvim plugin specs
 - Manual format with `<leader>cf` (Conform) and `<leader>gf` (LSP/none-ls)
 - Linting with nvim-lint / none-ls (eslint_d, ruff, shellcheck)
 - Debugging with nvim-dap, dap-ui, and codelldb
+
+### Terminals and agents
+
 - ToggleTerm integrated terminals
-- Horizontal terminal toggle with `<leader>tt` (works in normal and terminal mode)
+- Horizontal terminal toggle with `<leader>tt` (normal and terminal mode)
 - `<leader>tt` opens under the editor only, so it does not span under Cursor Agent
 - Shell uses ToggleTerm id 1; Cursor Agent uses id 2
 - ToggleTerm does not steal Space or insert maps inside terminals
@@ -81,14 +95,45 @@ lua/plugins/          # lazy.nvim plugin specs
 - Cursor Agent in a right vertical split (`<leader>a` or `Alt-a`)
 - Cursor Agent runs with `--force`, forwards Esc / Shift-Tab, and uses Ctrl-q for terminal normal mode
 - PlatformIO integration for embedded workflows
-- which-key popup for discovering keymaps
-- which-key groups for code, debug, find, and terminal
-- Buffer-local keymap help with `<leader>?`
-- Sensible defaults: relative numbers, cursorline, 2-space indent, WSL clipboard
-- Faster leader cancel (`timeoutlen` 400ms)
-- Window navigation with Ctrl-h/j/k/l and line move with Alt-j/k
-- Select all with Ctrl-a
-- Diagnostic float with `E`
+
+## Theme
+
+Open the theme menu with `<leader>th`, or press `t` on the dashboard.
+
+Default color: Catppuccin Mocha. Preferences are stored at `stdpath("state")/ynvim-theme.json` (typically `~/.local/state/nvim/ynvim-theme.json`).
+
+### Color packs
+
+| Family      | Variants                                                     |
+| ----------- | ------------------------------------------------------------ |
+| Catppuccin  | Latte, Frappe, Macchiato, Mocha, Auto (follows `background`) |
+| Tokyo Night | Night, Storm, Moon, Day                                      |
+| Gruvbox     | Gruvbox                                                      |
+| Rose Pine   | Main, Moon, Dawn                                             |
+
+### Picker flow
+
+1. **Choose color**: browse all packs with live preview on move. Enter keeps the selection; Esc restores the previous theme.
+2. **Advanced customization**: options for the active theme family. Bools toggle and apply live; enums open a nested live-preview picker. Save & close persists; Esc cancels and restores; Reset restores advanced defaults.
+
+Advanced options depend on the provider (examples): transparent background, terminal colors, dim inactive windows, transparent/solid floats, disable italics/bold/underline.
+
+## Dashboard
+
+On startup (empty buffer), dashboard-nvim shows the Ynvim logo and these actions:
+
+| Key | Action                      |
+| --- | --------------------------- |
+| `f` | Find file (Telescope)       |
+| `n` | New file                    |
+| `r` | Recent files                |
+| `g` | Find text (live grep)       |
+| `c` | Open Neovim config          |
+| `t` | Theme picker (`<leader>th`) |
+| `l` | Lazy plugin manager         |
+| `q` | Quit                        |
+
+Footer shows lazy.nvim load stats (plugins loaded / total and startup ms).
 
 ## Keymaps
 
@@ -98,6 +143,7 @@ Leader is Space.
 | ------------------------------------------ | ---------------------------------------------------- |
 | `<leader>e`                                | Toggle Neo-tree                                      |
 | `<leader>ff` / `fg` / `fb` / `fh`          | Find files / grep / buffers / help                   |
+| `<leader>th`                               | Theme picker                                         |
 | `<leader>tt`                               | Toggle terminal under editor (not under Agent)       |
 | `<leader>a`                                | Toggle Cursor Agent (normal mode)                    |
 | `Alt-a`                                    | Toggle Cursor Agent (normal and terminal)            |
