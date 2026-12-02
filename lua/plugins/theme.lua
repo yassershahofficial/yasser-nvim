@@ -2,44 +2,33 @@ return {
 	{
 		"catppuccin/nvim",
 		name = "catppuccin",
+		lazy = false,
 		priority = 1000,
+		dependencies = {
+			"nvim-telescope/telescope.nvim",
+		},
 		config = function()
-			require("catppuccin").setup({
-				flavour = "mocha",
-				term_colors = true,
-				dim_inactive = {
-					enabled = true,
-					shade = "dark",
-					percentage = 0.15,
-				},
-				custom_highlights = function(colors)
-					return {
-						VertSplit = { fg = colors.surface1 },
-						CursorLine = { bg = colors.surface1 },
-					}
-				end,
-				integrations = {
-					cmp = true,
-					telescope = true,
-					neotree = true,
-					treesitter = true,
-					which_key = true,
-					mason = true,
-					dap = true,
-					dap_ui = true,
-					native_lsp = {
-						enabled = true,
-						underlines = {
-							errors = { "underline" },
-							hints = { "underline" },
-							warnings = { "underline" },
-							information = { "underline" },
-						},
-					},
-				},
-			})
+			require("theme.apply").setup_from_prefs()
 
-			vim.cmd.colorscheme("catppuccin")
+			vim.keymap.set("n", "<leader>th", function()
+				require("theme.picker").open()
+			end, { desc = "Theme picker" })
 		end,
+	},
+	{
+		"folke/tokyonight.nvim",
+		lazy = false,
+		priority = 1000,
+	},
+	{
+		"ellisonleao/gruvbox.nvim",
+		lazy = false,
+		priority = 1000,
+	},
+	{
+		"rose-pine/neovim",
+		name = "rose-pine",
+		lazy = false,
+		priority = 1000,
 	},
 }

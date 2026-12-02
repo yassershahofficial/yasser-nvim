@@ -9,7 +9,9 @@ return {
         { "<leader>c", group = "code" },
         { "<leader>d", group = "debug" },
         { "<leader>f", group = "find" },
-        { "<leader>t", group = "terminal" },
+        { "<leader>t", group = "toggle" },
+        { "<leader>th", desc = "Theme picker" },
+        { "<leader>tt", desc = "Toggle terminal" },
       },
     },
     keys = {
