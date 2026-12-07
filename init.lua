@@ -15,6 +15,19 @@ vim.opt.wildmenu = true
 vim.opt.wildmode = "longest:full,full"
 vim.opt.splitright = true
 vim.opt.splitbelow = true
+vim.opt.autoread = true
+
+-- Reload buffers changed outside Neovim, for example by Cursor Agent or shell commands.
+-- Runs on Ctrl-q via the terminal mappings below, and also when leaving a terminal,
+-- switching windows, or regaining focus, so the change is visible as soon as you look.
+vim.api.nvim_create_autocmd({ "FocusGained", "TermLeave", "BufEnter", "WinEnter" }, {
+	group = vim.api.nvim_create_augroup("auto_reload_checktime", { clear = true }),
+	callback = function()
+		if vim.api.nvim_get_mode().mode ~= "c" then
+			vim.cmd("checktime")
+		end
+	end,
+})
 
 -- Global Keymapz
 vim.keymap.set("n", "<C-h>", "<C-w>h", { desc = "Go to Left Window" })
@@ -116,7 +129,7 @@ end
 local agent_term = nil
 
 local function agent_width()
-	return math.max(30, math.floor(vim.o.columns * 0.42))
+	return math.max(30, math.floor(vim.o.columns * 0.3))
 end
 
 local function toggle_cursor_agent()
@@ -167,8 +180,8 @@ local function toggle_cursor_agent()
 				vim.keymap.set(
 					"t",
 					"<C-q>",
-					"<C-\\><C-n>",
-					vim.tbl_extend("force", opts, { desc = "Terminal normal mode" })
+					"<C-\\><C-n><Cmd>checktime<CR>",
+					vim.tbl_extend("force", opts, { desc = "Terminal normal mode, reload changed files" })
 				)
 			end,
 		})

@@ -1,14 +1,13 @@
-<p align="center">
-  <img src="ynvim-logo.jpg" alt="y-nvim logo" width="220" />
-</p>
+![y-nvim logo](ynvim-logo.jpg)
 
-<h1 align="center">y-nvim</h1>
+# y-nvim
 
 y-nvim is a lightweight, modular Neovim config for a terminal IDE workflow: lazy-loaded plugins, multi-theme, startup dashboard, LSP, completion, Treesitter, format/lint, DAP, fuzzy find, file tree, ToggleTerm, PlatformIO and Cursor Agent. Tuned for fast startup and day to day coding including embedded work.
 
 ## Table of Contents
 
 - [Installation](#installation)
+- [Troubleshooting](#troubleshooting)
 - [Features](#features)
 - [Theme](#theme)
 - [Dashboard](#dashboard)
@@ -16,23 +15,33 @@ y-nvim is a lightweight, modular Neovim config for a terminal IDE workflow: lazy
 
 ## Installation
 
-Requirements (Debian / Ubuntu / WSL apt examples):
+Fresh setup on Debian / Ubuntu / WSL.
 
-- Neovim 0.10 or newer (`sudo apt install neovim`)
-- Git (`sudo apt install git`)
-- A Nerd Font for icons (install from [Nerd Fonts](https://www.nerdfonts.com/), then set that font in your terminal)
-- `make` and a C compiler for telescope-fzf-native (`sudo apt install build-essential`)
-- `ripgrep` for Telescope live grep (`sudo apt install ripgrep`)
-- Optional on WSL: [win32yank](https://github.com/equalsraf/win32yank) for Windows clipboard sync (download the release binary and put `win32yank.exe` on your `PATH`)
-- Optional: Cursor Agent CLI for the agent split (install from [Cursor](https://cursor.com/) docs / CLI)
-- Optional: PlatformIO Core for embedded workflows
+Install the required tools:
 
-If your distro's `neovim` package is older than 0.10, install a newer build from the [Neovim releases](https://github.com/neovim/neovim/releases) or your distro's backports / PPA instead of relying on the default apt version.
+```bash
+sudo apt install git neovim build-essential ripgrep
+```
+
+Neovim must be 0.10 or newer. Run `nvim --version` and see [Troubleshooting](#troubleshooting) if it is older.
+
+Install a Nerd Font for icons from [Nerd Fonts](https://www.nerdfonts.com/), then set that font in your terminal.
+
+Optional tools, install only what you need:
+
+```bash
+# Cursor Agent CLI for the agent split
+curl https://cursor.com/install -fsS | bash
+
+# PlatformIO Core for embedded workflows
+sudo apt install platformio
+```
+
+On WSL, [win32yank](https://github.com/equalsraf/win32yank) syncs the clipboard with Windows. Download the release binary and put `win32yank.exe` on your `PATH`.
 
 Back up any existing Neovim config, then clone this repo into your config directory:
 
 ```bash
-# Linux / macOS / WSL
 mv ~/.config/nvim ~/.config/nvim.bak 2>/dev/null
 git clone https://github.com/yassershahofficial/yasser-nvim.git ~/.config/nvim
 nvim
@@ -40,15 +49,37 @@ nvim
 
 On first launch, lazy.nvim bootstraps itself and installs the plugins. Mason then installs language servers, formatters, and linters as needed. You do not need a manual plugin install step.
 
-You still install system tools (Neovim, Git, Nerd Font, compiler toolchain, ripgrep) and optional CLIs (win32yank, Cursor Agent, PlatformIO) if you want those workflows.
+## Troubleshooting
 
-If you already keep this repo as `~/.config/nvim`, pull the latest changes instead:
+### Neovim is older than 0.10
+
+Check the version you are running and which binary comes first on your `PATH`:
 
 ```bash
-cd ~/.config/nvim
-git pull
-nvim
+nvim --version | head -1
+which -a nvim
 ```
+
+If the version is 0.9.x, or `/usr/bin/nvim` is listed first, install the official release into your home directory (no `sudo` needed). This is the x86_64 build; on ARM use `nvim-linux-arm64.tar.gz`:
+
+```bash
+mkdir -p ~/.local/opt ~/.local/bin
+cd /tmp
+curl -LO https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
+tar xzf nvim-linux-x86_64.tar.gz -C ~/.local/opt
+ln -sf ~/.local/opt/nvim-linux-x86_64/bin/nvim ~/.local/bin/nvim
+```
+
+Put `~/.local/bin` before `/usr/bin` on your `PATH` (run this once), then reload the shell and clear the command cache:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+hash -r
+nvim --version | head -1
+```
+
+The last command should print `NVIM v0.10.x` or newer. If it still shows 0.9.x, run `which -a nvim` again and check that `~/.local/bin/nvim` is listed first. Open a new terminal after changing `~/.bashrc` if `source` does not pick up the change.
 
 ## Features
 

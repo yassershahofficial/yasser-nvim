@@ -17,7 +17,8 @@ return {
 		},
 
 		opts = {
-			ensure_installed = { "lua_ls", "pyright", "ts_ls", "html", "cssls", "clangd" },
+			-- Only these are preinstalled. Install others manually with :MasonInstall <name>
+			ensure_installed = { "lua_ls", "clangd" },
 			automatic_enable = true,
 		},
 	},
@@ -34,14 +35,12 @@ return {
 				capabilities = capabilities,
 			})
 
-			vim.lsp.config("clangd", {
-				cmd = {
-					"clangd",
-					"--background-index",
-					"--clang-tidy",
-					"--query-driver=/home/yasser/.platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32-elf-*",
-				},
-			})
+			local clangd_cmd = { "clangd", "--background-index", "--clang-tidy" }
+			local pio_toolchain = vim.fn.expand("~/.platformio/packages/toolchain-xtensa-esp-elf")
+			if vim.fn.isdirectory(pio_toolchain) == 1 then
+				table.insert(clangd_cmd, "--query-driver=" .. pio_toolchain .. "/bin/xtensa-esp32-elf-*")
+			end
+			vim.lsp.config("clangd", { cmd = clangd_cmd })
 		end,
 
 		keys = {

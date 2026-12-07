@@ -48,7 +48,13 @@ local function get_shell_term()
     hidden = true,
     close_on_exit = true,
     start_in_insert = true,
-    on_open = function()
+    on_open = function(term)
+      vim.keymap.set("t", "<C-q>", "<C-\\><C-n><Cmd>checktime<CR>", {
+        buffer = term.bufnr,
+        silent = true,
+        nowait = true,
+        desc = "Terminal normal mode, reload changed files",
+      })
       vim.cmd("startinsert!")
     end,
   })

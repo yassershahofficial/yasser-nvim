@@ -1,24 +1,6 @@
 return {
-  -- Mason: install formatters and linters
-  {
-    "mason-org/mason.nvim",
-    opts = {
-      ensure_installed = {
-        -- Formatters
-        "clang-format",
-        "prettier",
-        "stylua",
-        "sql-formatter",
-
-        -- Linters
-        "eslint_d",
-        "ruff",
-        "shellcheck",
-      },
-    },
-  },
-
   -- Formatting
+  -- Tools are not preinstalled. Install with :MasonInstall (e.g. prettier, stylua, clang-format, sql-formatter)
   {
     "stevearc/conform.nvim",
     event = { "BufWritePre" },
