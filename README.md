@@ -2,7 +2,7 @@
 
 # y-nvim
 
-y-nvim is a lightweight, modular Neovim config for a terminal IDE workflow: lazy-loaded plugins, multi-theme, startup dashboard, LSP, completion, Treesitter, format/lint, DAP, fuzzy find, file tree, ToggleTerm, PlatformIO and Cursor Agent. Tuned for fast startup and day to day coding including embedded work.
+y-nvim is a lightweight, modular Neovim config for a terminal IDE workflow with lazy-loaded plugins, multi-theme, startup dashboard, LSP, completion, Treesitter, format/lint, DAP, fuzzy find, git-aware file tree, ToggleTerm, PlatformIO and Cursor Agent. Tuned for fast startup and day to day coding including embedded work.
 
 ## Table of Contents
 
@@ -64,7 +64,7 @@ On first launch, lazy.nvim bootstraps itself and installs the plugins. Mason the
 - Multi-theme picker (`<leader>th`) with live preview across Catppuccin, Tokyo Night, Gruvbox, and Rose Pine
 - Advanced theme options (transparency, dim inactive, floats, italics/bold) that persist across sessions
 - Lualine statusline with git and diagnostics (theme-aware)
-- Neo-tree file explorer (dotfiles and gitignored files visible by default)
+- Neo-tree file explorer with git decorations (dotfiles and gitignored files visible by default)
 - Telescope fuzzy finder for files, grep, buffers, and help (`<leader>f*`)
 
 ### Editing and language tooling
@@ -76,6 +76,14 @@ On first launch, lazy.nvim bootstraps itself and installs the plugins. Mason the
 - Linting with nvim-lint / none-ls (eslint_d, ruff, shellcheck)
 - Debugging with nvim-dap, dap-ui, and codelldb
 - Formatters and linters are not preinstalled; add the ones you need with `:MasonInstall`
+
+### Git
+
+- Neo-tree colors: gitignored items grey, new files yellow, staged files green, deleted files red, modified files in their own color, and every file and folder otherwise one color each
+- Per-file `+10 -20` line counts on the file row, measured against the current branch tip (HEAD), so committing clears them
+- Closed folders show `+3 -1 files` totals for every changed file below them, at any depth
+- Open folders show a red `-N files` count only for deleted files directly inside them
+- Git decorations live in `lua/neotree_git.lua`; untracked files past the first 500 show no line count
 
 ### Terminals and agents
 
