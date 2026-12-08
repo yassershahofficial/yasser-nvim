@@ -13,23 +13,27 @@ return {
       local null_ls = require("null-ls")
       local b = null_ls.builtins
 
-      local mason_bin = vim.fn.stdpath("data") .. "/mason/bin"
-      if vim.fn.isdirectory(mason_bin) == 1 then
-        vim.env.PATH = mason_bin .. ":" .. vim.env.PATH
+      -- Prefer tools that exist so a missing binary cannot error on BufEnter.
+      local sources = {
+        b.formatting.stylua,
+        b.formatting.prettier,
+        b.formatting.clang_format,
+        b.formatting.sql_formatter,
+        b.completion.spell,
+      }
+
+      if vim.fn.executable("eslint") == 1 or vim.fn.executable("eslint_d") == 1 then
+        table.insert(sources, require("none-ls.diagnostics.eslint"))
+      end
+      if vim.fn.executable("ruff") == 1 then
+        table.insert(sources, require("none-ls.diagnostics.ruff"))
+      end
+      if vim.fn.executable("shellcheck") == 1 then
+        table.insert(sources, require("none-ls-shellcheck.diagnostics"))
       end
 
       null_ls.setup({
-        sources = {
-          require("none-ls.diagnostics.eslint"),
-          require("none-ls.diagnostics.ruff"),
-          require("none-ls-shellcheck.diagnostics"),
-
-          b.formatting.stylua,
-          b.formatting.prettier,
-          b.formatting.clang_format,
-          b.formatting.sql_formatter,
-          b.completion.spell,
-        },
+        sources = sources,
       })
 
       vim.keymap.set("n", "<leader>gf", vim.lsp.buf.format, { desc = "Format Code File" })

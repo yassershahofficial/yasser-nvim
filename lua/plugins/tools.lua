@@ -79,7 +79,22 @@ return {
       }, {
         group = lint_group,
         callback = function()
-          lint.try_lint()
+          -- Skip missing binaries so BufEnter cannot abort neo-tree / file open.
+          local names = lint.linters_by_ft[vim.bo.filetype] or {}
+          local available = {}
+          for _, name in ipairs(names) do
+            local linter = lint.linters[name]
+            local cmd = type(linter) == "table" and linter.cmd or name
+            if type(cmd) == "function" then
+              cmd = cmd()
+            end
+            if type(cmd) == "string" and vim.fn.executable(cmd) == 1 then
+              table.insert(available, name)
+            end
+          end
+          if #available > 0 then
+            lint.try_lint(available)
+          end
         end,
       })
     end,

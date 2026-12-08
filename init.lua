@@ -66,6 +66,16 @@ vim.opt.rtp:prepend(lazypath)
 vim.g.mapleader = " "
 vim.g.maplocalleader = "\\"
 
+-- Mason installs tools under stdpath("data")/mason/bin. Put that on PATH before
+-- plugins load so nvim-lint / none-ls can find shellcheck, ruff, eslint_d, etc.
+local mason_bin = vim.fn.stdpath("data") .. "/mason/bin"
+if vim.fn.isdirectory(mason_bin) == 1 then
+	local path = vim.env.PATH or ""
+	if not (":" .. path .. ":"):find(":" .. mason_bin .. ":", 1, true) then
+		vim.env.PATH = mason_bin .. ":" .. path
+	end
+end
+
 -- Setup lazy.nvim
 require("lazy").setup({
 	spec = {
