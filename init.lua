@@ -142,6 +142,49 @@ local function agent_width()
 	return math.max(30, math.floor(vim.o.columns * 0.3))
 end
 
+local function open_agent_sidebar(term)
+	local ui = require("toggleterm.ui")
+
+	-- If currently in a floating window, move to a regular window before splitting.
+	local cur = vim.api.nvim_get_current_win()
+	if vim.api.nvim_win_get_config(cur).relative ~= "" then
+		for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+			if vim.api.nvim_win_get_config(win).relative == "" then
+				vim.api.nvim_set_current_win(win)
+				break
+			end
+		end
+	end
+
+	ui.set_origin_window()
+
+	-- Always open as a full-height far-right vertical sidebar.
+	-- Bypass toggleterm's ui.open_split(), which runs `rightbelow split` (horizontal)
+	-- whenever another toggleterm window (like <leader>tt) is already open.
+	vim.cmd("botright vsplit")
+	vim.cmd("vertical resize " .. agent_width())
+
+	local win = vim.api.nvim_get_current_win()
+	local buf_ok = term.bufnr and vim.api.nvim_buf_is_valid(term.bufnr)
+	if not buf_ok then
+		term.bufnr = ui.create_buf()
+	end
+
+	vim.api.nvim_win_set_buf(win, term.bufnr)
+	term.window = win
+	term:__set_options()
+
+	if not buf_ok then
+		term:spawn()
+	end
+
+	ui.hl_term(term)
+
+	if term.on_open then
+		term:on_open()
+	end
+end
+
 local function toggle_cursor_agent()
 	local bin = cursor_agent_bin()
 	if not bin then
@@ -180,7 +223,11 @@ local function toggle_cursor_agent()
 				local opts = { buffer = term.bufnr, silent = true, nowait = true }
 				-- Do not map <leader> here: Space+letter while chatting closes the split.
 				vim.keymap.set({ "n", "t" }, "<A-a>", function()
-					term:toggle(agent_width())
+					if term:is_open() then
+						term:close()
+					else
+						open_agent_sidebar(term)
+					end
 				end, vim.tbl_extend("force", opts, { desc = "Toggle Cursor Agent" }))
 
 				-- Forward Esc / Shift-Tab to the agent TUI instead of Neovim stealing them.
@@ -197,7 +244,11 @@ local function toggle_cursor_agent()
 		})
 	end
 
-	agent_term:toggle(agent_width())
+	if agent_term:is_open() then
+		agent_term:close()
+	else
+		open_agent_sidebar(agent_term)
+	end
 end
 
 vim.keymap.set("n", "<leader>a", toggle_cursor_agent, {
