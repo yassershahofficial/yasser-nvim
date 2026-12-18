@@ -15,6 +15,7 @@ end
 
 M.integrations = {
 	cmp = true,
+	gitsigns = true,
 	telescope = true,
 	neotree = true,
 	treesitter = true,
