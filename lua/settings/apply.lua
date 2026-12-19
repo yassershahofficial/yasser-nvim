@@ -51,21 +51,23 @@ local function apply_editor(editor)
 	local num = editor.line_numbers ~= "off"
 	local rel = editor.line_numbers == "relative"
 
-	vim.o.number = num
-	vim.o.relativenumber = rel
-	vim.o.wrap = editor.wrap
-	vim.o.linebreak = editor.wrap
-	vim.o.expandtab = editor.expandtab
-	vim.o.tabstop = editor.indent_width
-	vim.o.softtabstop = editor.indent_width
-	vim.o.shiftwidth = editor.indent_width
-	vim.o.cursorline = editor.cursorline
-	vim.o.colorcolumn = editor.colorcolumn
-	vim.o.scrolloff = editor.scrolloff
-	vim.o.list = editor.list
+	-- Use vim.go for window/buffer-local defaults so non-editor windows
+	-- (dashboard, neo-tree, toggleterm) are never clobbered.
+	vim.go.number = num
+	vim.go.relativenumber = rel
+	vim.go.wrap = editor.wrap
+	vim.go.linebreak = editor.wrap
+	vim.go.expandtab = editor.expandtab
+	vim.go.tabstop = editor.indent_width
+	vim.go.softtabstop = editor.indent_width
+	vim.go.shiftwidth = editor.indent_width
+	vim.go.cursorline = editor.cursorline
+	vim.go.colorcolumn = editor.colorcolumn
+	vim.go.scrolloff = editor.scrolloff
+	vim.go.list = editor.list
 	vim.o.ignorecase = editor.smart_case
 	vim.o.smartcase = editor.smart_case
-	vim.o.spell = editor.spell
+	vim.go.spell = editor.spell
 
 	for _, win in ipairs(vim.api.nvim_list_wins()) do
 		if is_normal_editor_win(win) then

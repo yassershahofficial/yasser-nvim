@@ -57,9 +57,42 @@ return {
 		}
 
 		for _, button in ipairs(opts.config.center) do
-			button.desc = button.desc .. string.rep(" ", 43 - #button.desc)
+			button.desc = button.desc .. string.rep(" ", math.max(1, 32 - #button.desc))
 			button.key_format = "  %s"
 		end
+
+		-- Re-center dashboard when splits (e.g. Neo-tree, Cursor Agent) open/close.
+		local last_dash_width = {}
+		vim.api.nvim_create_autocmd("WinResized", {
+			group = vim.api.nvim_create_augroup("ynvim_dashboard_resize", { clear = true }),
+			callback = function()
+				vim.schedule(function()
+					local prev_win = vim.api.nvim_get_current_win()
+					for _, win in ipairs(vim.api.nvim_list_wins()) do
+						if vim.api.nvim_win_is_valid(win) then
+							local buf = vim.api.nvim_win_get_buf(win)
+							if vim.bo[buf].filetype == "dashboard" then
+								local w = vim.api.nvim_win_get_width(win)
+								if last_dash_width[win] ~= w then
+									last_dash_width[win] = w
+									vim.api.nvim_win_call(win, function()
+										vim.wo[win].wrap = false
+										vim.wo[win].number = false
+										vim.wo[win].relativenumber = false
+										vim.wo[win].cursorline = false
+										vim.wo[win].signcolumn = "no"
+										pcall(vim.cmd, "Dashboard")
+									end)
+								end
+							end
+						end
+					end
+					if vim.api.nvim_win_is_valid(prev_win) then
+						vim.api.nvim_set_current_win(prev_win)
+					end
+				end)
+			end,
+		})
 
 		-- open dashboard after closing lazy
 		if vim.o.filetype == "lazy" then

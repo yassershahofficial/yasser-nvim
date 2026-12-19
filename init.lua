@@ -246,6 +246,9 @@ local function toggle_cursor_agent()
 				)
 			end,
 		})
+	elseif agent_term.cmd ~= cmd then
+		-- Apply updated --force preference on the next spawn.
+		agent_term.cmd = cmd
 	end
 
 	if agent_term:is_open() then
