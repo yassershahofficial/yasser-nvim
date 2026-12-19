@@ -2,7 +2,7 @@
 
 # y-nvim
 
-y-nvim is a lightweight, modular Neovim config for a terminal IDE workflow with lazy-loaded plugins, multi-theme, startup dashboard, LSP, completion, Treesitter, format/lint, DAP, fuzzy find, git-aware file tree, ToggleTerm, PlatformIO and Cursor Agent. Tuned for fast startup and day to day coding including embedded work.
+y-nvim is a lightweight, fast and customizable Neovim config for terminal IDE workflow. Its intention is to maintain the same layout as VSCode while having the ability to use V-motion. It was meant for low memory or live server with complete IDE and agentic workflow. Tuned for fast startup and day to day coding including embedded work.
 
 ## Table of Contents
 
@@ -15,39 +15,77 @@ y-nvim is a lightweight, modular Neovim config for a terminal IDE workflow with 
 
 ## Installation
 
-Fresh setup on Debian / Ubuntu / WSL.
+Typical setup on Debian / Ubuntu / WSL
 
-Install the required tools:
+### 1. Install required tools
 
 ```bash
-sudo apt install git neovim build-essential ripgrep
+sudo apt update && sudo apt install -y git curl unzip build-essential ripgrep
 ```
 
-Neovim must be 0.10 or newer. Run `nvim --version` and see [Troubleshooting](#troubleshooting) if it is older.
-
-Install a Nerd Font for icons from [Nerd Fonts](https://www.nerdfonts.com/), then set that font in your terminal.
-
-Optional tools, install only what you need:
+### 2. Install Neovim is 0.10 or newer
 
 ```bash
-# Cursor Agent CLI for the agent split
+mkdir -p ~/.local/opt ~/.local/bin
+cd /tmp
+curl -LO https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
+tar xzf nvim-linux-x86_64.tar.gz -C ~/.local/opt
+ln -sf ~/.local/opt/nvim-linux-x86_64/bin/nvim ~/.local/bin/nvim
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+hash -r
+nvim --version
+```
+
+### 3. Install Cursor Agent CLI and log in
+
+```bash
 curl https://cursor.com/install -fsS | bash
-
-# PlatformIO Core for embedded workflows
-sudo apt install platformio
+agent login
 ```
 
-On WSL, [win32yank](https://github.com/equalsraf/win32yank) syncs the clipboard with Windows. Download the release binary and put `win32yank.exe` on your `PATH`.
+### 4. Install a Nerd Font (optional, recommended for icons)
 
-Back up any existing Neovim config, then clone this repo into your config directory:
+Neovim works without a Nerd Font, but file tree, statusline, and dashboard icons will show as missing boxes (`□`) without one.
+
+On Linux:
 
 ```bash
+sudo apt install -y unzip fontconfig
+mkdir -p ~/.local/share/fonts
+curl -fLo /tmp/JetBrainsMono.zip https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip
+unzip -o /tmp/JetBrainsMono.zip -d ~/.local/share/fonts/JetBrainsMono
+fc-cache -fv
+```
+
+On WSL, the terminal renders fonts on Windows, so install the font on the Windows side. Run this from your WSL shell:
+
+```bash
+powershell.exe -Command "winget install --id DEVCOM.JetBrainsMonoNerdFont -e --accept-package-agreements --accept-source-agreements"
+```
+
+Then set **JetBrainsMono Nerd Font** as your terminal font (Windows Terminal: Settings, Profile, Appearance, Font face).
+
+### 5. Clone this config and launch Neovim
+
+```bash
+// Move only when you've your own setup
 mv ~/.config/nvim ~/.config/nvim.bak 2>/dev/null
 git clone https://github.com/yassershahofficial/yasser-nvim.git ~/.config/nvim
 nvim
 ```
 
 On first launch, lazy.nvim bootstraps itself and installs the plugins. Mason then installs language servers, formatters, and linters as needed. You do not need a manual plugin install step.
+
+### 6. Optional tools
+
+Pick and choose only what you need:
+
+| Tool                | Purpose                                                              | Install                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **win32yank**       | Sync Neovim clipboard with Windows on WSL                            | Download from [win32yank releases](https://github.com/equalsraf/win32yank/releases) and place `win32yank.exe` on your `PATH` |
+| **PlatformIO Core** | Embedded development workflows (loaded only when `pio` is installed) | `sudo apt install -y platformio`                                                                                             |
+| **sshfs**           | Mount remote SSH workspaces (used by `lua/remote/ssh.lua`)           | `sudo apt install -y sshfs`                                                                                                  |
 
 ## Features
 
