@@ -86,6 +86,7 @@ require("lazy").setup({
 })
 
 require("settings.apply").setup_from_prefs()
+require("remote").setup()
 
 -- Windows clipboard
 vim.opt.clipboard = "unnamedplus"

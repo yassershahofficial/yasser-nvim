@@ -34,7 +34,19 @@ return {
 				},
 				sections = {
 					lualine_a = { "mode" },
-					lualine_b = { "branch", "diff", "diagnostics" },
+					lualine_b = {
+						"branch",
+						"diff",
+						"diagnostics",
+						{
+							function()
+								return require("remote").status()
+							end,
+							cond = function()
+								return require("remote").status() ~= ""
+							end,
+						},
+					},
 					lualine_c = { "filename" },
 					lualine_x = { "encoding", "fileformat", "filetype" },
 					lualine_y = { "progress" },
