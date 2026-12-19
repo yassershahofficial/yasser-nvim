@@ -1,4 +1,6 @@
-![y-nvim logo](ynvim-logo.jpg)
+<p align="center">
+  <img src="ynvim-logo.jpg" alt="y-nvim logo" width="200">
+</p>
 
 # y-nvim
 
