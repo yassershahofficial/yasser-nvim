@@ -44,7 +44,7 @@ return {
           { action = "Telescope oldfiles", desc = " Recent Files", icon = " ", key = "r" },
           { action = "Telescope live_grep", desc = " Find Text", icon = " ", key = "g" },
           { action = "Telescope find_files cwd=" .. vim.fn.stdpath("config"), desc = " Config", icon = " ", key = "c" },
-          { action = function() require("theme.picker").open() end, desc = " Theme  <leader>th", icon = " ", key = "t" },
+          { action = function() require("settings.picker").open() end, desc = " Settings  <leader>th", icon = " ", key = "s" },
           { action = "Lazy", desc = " Lazy", icon = "󰒲 ", key = "l" },
           { action = function() vim.api.nvim_input("<cmd>qa<cr>") end, desc = " Quit", icon = " ", key = "q" },
         },

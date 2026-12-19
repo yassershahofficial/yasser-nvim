@@ -10,7 +10,7 @@ return {
         { "<leader>d", group = "debug" },
         { "<leader>f", group = "find" },
         { "<leader>t", group = "toggle" },
-        { "<leader>th", desc = "Theme picker" },
+        { "<leader>th", desc = "Settings" },
         { "<leader>tt", desc = "Toggle terminal" },
       },
     },

@@ -85,6 +85,8 @@ require("lazy").setup({
 	checker = { enabled = true },
 })
 
+require("settings.apply").setup_from_prefs()
+
 -- Windows clipboard
 vim.opt.clipboard = "unnamedplus"
 
@@ -139,7 +141,8 @@ end
 local agent_term = nil
 
 local function agent_width()
-	return math.max(30, math.floor(vim.o.columns * 0.3))
+	local ratio = require("settings.apply").get("terminal", "agent_width") or 0.3
+	return math.max(30, math.floor(vim.o.columns * ratio))
 end
 
 local function open_agent_sidebar(term)
@@ -201,7 +204,8 @@ local function toggle_cursor_agent()
 	end
 
 	-- --force auto-allows tool/web prompts so y / Shift+Tab / Esc are not required in the split.
-	local cmd = string.format("%s --force", vim.fn.shellescape(bin))
+	local use_force = require("settings.apply").get("terminal", "agent_force") ~= false
+	local cmd = use_force and string.format("%s --force", vim.fn.shellescape(bin)) or vim.fn.shellescape(bin)
 
 	local terms = require("toggleterm.terminal")
 	agent_term = terms.get(2, true)

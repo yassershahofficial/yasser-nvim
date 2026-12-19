@@ -20,8 +20,8 @@ return {
           components = git_ui.components(),
           filtered_items = {
             visible = true,
-            hide_dotfiles = false,
-            hide_gitignored = false,
+            hide_dotfiles = require("settings.apply").get("ui", "neotree_dotfiles") == false,
+            hide_gitignored = require("settings.apply").get("ui", "neotree_gitignored") == false,
           },
         },
       })

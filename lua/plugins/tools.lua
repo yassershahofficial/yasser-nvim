@@ -27,10 +27,15 @@ return {
         sql = { "sql_formatter" },
       },
 
-      format_on_save = {
-        timeout_ms = 500,
-        lsp_fallback = true,
-      },
+      format_on_save = function()
+        if not require("settings.apply").get("coding", "format_on_save") then
+          return nil
+        end
+        return {
+          timeout_ms = 500,
+          lsp_fallback = true,
+        }
+      end,
     },
 
     keys = {
@@ -79,6 +84,9 @@ return {
       }, {
         group = lint_group,
         callback = function()
+          if not require("settings.apply").get("coding", "auto_lint") then
+            return
+          end
           -- Skip missing binaries so BufEnter cannot abort neo-tree / file open.
           local names = lint.linters_by_ft[vim.bo.filetype] or {}
           local available = {}

@@ -11,8 +11,8 @@ return {
 			require("theme.apply").setup_from_prefs()
 
 			vim.keymap.set("n", "<leader>th", function()
-				require("theme.picker").open()
-			end, { desc = "Theme picker" })
+				require("settings.picker").open()
+			end, { desc = "Settings" })
 		end,
 	},
 	{

@@ -49,6 +49,9 @@ return {
       vim.api.nvim_create_autocmd("BufWritePre", {
         pattern = { "*.py", "*.lua", "*.js", "*.ts" },
         callback = function()
+          if not require("settings.apply").get("coding", "format_on_save") then
+            return
+          end
           vim.lsp.buf.format({ async = false })
         end,
       })

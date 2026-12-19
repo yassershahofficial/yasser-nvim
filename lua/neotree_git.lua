@@ -409,6 +409,9 @@ end
 -- Right side numbers. Files: +lines -lines. Closed folders: +files -files.
 -- Open folders only show files that were deleted and are no longer visible.
 local function git_stats(_, node, _)
+	if require("settings.apply").get("ui", "neotree_git_stats") == false then
+		return {}
+	end
 	if node.type == "message" then
 		return {}
 	end

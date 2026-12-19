@@ -1,5 +1,8 @@
 local SHELL_ID = 1
-local SHELL_HEIGHT = 15
+
+local function shell_height()
+  return require("settings.apply").get("terminal", "shell_height") or 15
+end
 
 local shell_term = nil
 
@@ -67,7 +70,7 @@ local function open_shell_under_editor(term)
 
   if not editor then
     -- No normal editor window: fall back to ToggleTerm's full-width split.
-    term:open(SHELL_HEIGHT, "horizontal")
+    term:open(shell_height(), "horizontal")
     return
   end
 
@@ -76,7 +79,7 @@ local function open_shell_under_editor(term)
 
   -- Window-local split so the shell stays under the editor, not under Agent.
   vim.cmd("belowright split")
-  vim.cmd("resize " .. SHELL_HEIGHT)
+  vim.cmd("resize " .. shell_height())
 
   local win = vim.api.nvim_get_current_win()
   local buf_ok = term.bufnr and vim.api.nvim_buf_is_valid(term.bufnr)
@@ -128,7 +131,7 @@ return {
         if term.direction == "vertical" then
           return math.max(40, math.floor(vim.o.columns * 0.42))
         end
-        return SHELL_HEIGHT
+        return shell_height()
       end,
     },
     keys = {
