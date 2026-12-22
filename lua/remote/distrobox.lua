@@ -10,6 +10,36 @@ local function sh_quote(s)
 	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+local function safe_slug(str)
+	return (str:gsub("[^%w%._%-]", "_"))
+end
+
+local function normalize_container_path(path)
+	if not path or path == "" then
+		return "/"
+	end
+
+	local parts = {}
+	for comp in path:gmatch("[^/]+") do
+		if comp == ".." then
+			if #parts > 0 then
+				table.remove(parts)
+			end
+		elseif comp ~= "." then
+			table.insert(parts, comp)
+		end
+	end
+
+	if #parts == 0 then
+		return "/"
+	end
+	return "/" .. table.concat(parts, "/")
+end
+
+function M.mount_dir(opts)
+	return vim.fn.stdpath("cache") .. "/yconnect/distrobox/" .. safe_slug(opts.address)
+end
+
 local function bridge_script_path()
 	local src = debug.getinfo(1, "S").source
 	if vim.startswith(src, "@") then
@@ -127,7 +157,7 @@ local function resolve_container_path(runtime, name, raw_path, cb)
 	end
 
 	if vim.startswith(raw_path, "/") then
-		cb(raw_path)
+		cb(normalize_container_path(raw_path))
 		return
 	end
 
@@ -148,11 +178,11 @@ local function resolve_container_path(runtime, name, raw_path, cb)
 				end
 
 				if raw_path == "~" then
-					cb(home)
+					cb(normalize_container_path(home))
 				elseif vim.startswith(raw_path, "~/") then
-					cb(home .. raw_path:sub(2))
+					cb(normalize_container_path(home .. raw_path:sub(2)))
 				else
-					cb(home:gsub("/+$", "") .. "/" .. raw_path)
+					cb(normalize_container_path(home:gsub("/+$", "") .. "/" .. raw_path))
 				end
 			end)
 		end
@@ -245,10 +275,10 @@ function M.terminal_cmd(info, container_dir)
 
 	if vim.fn.executable("distrobox") == 1 then
 		-- `--no-workdir` prevents distrobox from trying to cd into the host FUSE mountpoint.
-		-- When we have a concrete whitespace-free container path, pass `--workdir=<dir>` cleanly.
-		if dir ~= "" and dir ~= "~" and not vim.startswith(dir, "~/") and not dir:find("%s") then
+		-- `distrobox-enter` evals `--additional-flags`, so inner single-quoting preserves spaces safely.
+		if dir ~= "" and dir ~= "~" and not vim.startswith(dir, "~/") then
 			return "distrobox enter --no-workdir --additional-flags "
-				.. sh_quote("--workdir=" .. dir)
+				.. sh_quote("--workdir=" .. sh_quote(dir))
 				.. " --name "
 				.. name
 		end
@@ -303,7 +333,25 @@ function M.mount(opts, cb)
 			end
 
 			resolve_container_path(runtime, container, opts.path, function(target_path)
-				local meta = { remote_dir = target_path, runtime = runtime }
+				local workspace_dir = (target_path == "/") and mount_dir or (mount_dir .. target_path)
+
+				local function finish_mount(newly_mounted)
+					if vim.fn.isdirectory(workspace_dir) ~= 1 then
+						if newly_mounted then
+							fuse.unmount(mount_dir, { sync = false })
+						end
+						cb(false, "Directory not found in container '" .. container .. "': " .. target_path)
+						return
+					end
+
+					cb(true, nil, {
+						mount_dir = mount_dir,
+						workspace_dir = workspace_dir,
+						mount_remote_root = "/",
+						remote_dir = target_path,
+						runtime = runtime,
+					})
+				end
 
 				if fuse.is_stale_mount(mount_dir) then
 					fuse.unmount(mount_dir, { sync = true })
@@ -312,20 +360,19 @@ function M.mount(opts, cb)
 				vim.fn.mkdir(mount_dir, "p")
 
 				if fuse.is_mounted(mount_dir) then
-					cb(true, nil, meta)
+					finish_mount(false)
 					return
 				end
 
 				local escaped_bridge = bridge:gsub(",", "\\,")
-				local symlink_opt = (target_path == "/") and "transform_symlinks" or "follow_symlinks"
 				vim.system({
 					"sshfs",
-					container .. ":" .. target_path,
+					container .. ":/",
 					mount_dir,
 					"-o",
 					"ssh_command=" .. escaped_bridge,
 					"-o",
-					"reconnect," .. symlink_opt,
+					"reconnect,transform_symlinks",
 				}, {
 					text = true,
 					env = {
@@ -342,7 +389,7 @@ function M.mount(opts, cb)
 							cb(false, err)
 							return
 						end
-						cb(true, nil, meta)
+						finish_mount(true)
 					end)
 				end)
 			end)

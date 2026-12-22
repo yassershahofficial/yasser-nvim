@@ -80,8 +80,15 @@ function M.mount(opts, cb)
 
 	vim.fn.mkdir(mount_dir, "p")
 
+	local meta = {
+		mount_dir = mount_dir,
+		workspace_dir = mount_dir,
+		mount_remote_root = remote_path,
+		remote_dir = remote_path,
+	}
+
 	if fuse.is_mounted(mount_dir) then
-		cb(true, nil, { remote_dir = remote_path })
+		cb(true, nil, meta)
 		return
 	end
 
@@ -100,7 +107,7 @@ function M.mount(opts, cb)
 				cb(false, err)
 				return
 			end
-			cb(true, nil, { remote_dir = remote_path })
+			cb(true, nil, meta)
 		end)
 	end)
 end

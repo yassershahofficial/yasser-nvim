@@ -194,8 +194,11 @@ vim.api.nvim_create_autocmd("User", {
   group = vim.api.nvim_create_augroup("yconnect_toggleterm_cleanup", { clear = true }),
   pattern = "YconnectDisconnect",
   callback = function(ev)
-    if ev.data and ev.data.mount_dir then
-      close_remote_term(ev.data.mount_dir)
+    if ev.data then
+      local key = ev.data.key or ev.data.mount_dir
+      if key then
+        close_remote_term(key)
+      end
     end
   end,
 })

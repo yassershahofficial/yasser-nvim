@@ -9,8 +9,8 @@ local handlers = {
 	distrobox = distrobox,
 }
 
--- { [mount_dir] = { type, alias, label, address, path, remote_dir, runtime, mount_dir, tabpage, origin_cwd } }
-local active_mounts = {}
+-- { [workspace_dir] = { key, type, alias, label, address, path, mount_dir, workspace_dir, mount_remote_root, remote_dir, runtime, tabpage, origin_cwd } }
+local active_workspaces = {}
 
 local function safe_slug(str)
 	return (str:gsub("[^%w%._%-]", "_"))
@@ -22,6 +22,17 @@ local function make_mount_dir(conn_type, label, remote_path)
 	return vim.fn.stdpath("cache") .. "/yconnect/" .. conn_type .. "/" .. dir_name
 end
 
+local function mount_dir_for(conn_type, handler, address, label, remote_path)
+	if handler.mount_dir then
+		return handler.mount_dir({
+			address = address,
+			label = label,
+			path = remote_path,
+		})
+	end
+	return make_mount_dir(conn_type, label, remote_path)
+end
+
 local function path_inside(path, dir)
 	if not path or not dir or path == "" or dir == "" then
 		return false
@@ -31,25 +42,91 @@ local function path_inside(path, dir)
 	return norm_path == norm_dir or vim.startswith(norm_path, norm_dir .. "/")
 end
 
-local function find_mount_for_cwd(cwd)
-	cwd = cwd or vim.fn.getcwd()
-	for mount_dir, info in pairs(active_mounts) do
-		if path_inside(cwd, mount_dir) then
-			return info
+local function workspace_display_name(info)
+	if info.alias then
+		return info.type .. ":" .. info.alias
+	end
+	local dir = info.remote_dir or info.path or ""
+	if dir ~= "" and dir ~= "/" and dir ~= "~" then
+		return info.type .. ":" .. info.label .. ":" .. dir
+	end
+	return info.type .. ":" .. info.label
+end
+
+local function count_workspaces_for_mount(mount_dir, exclude_key)
+	local count = 0
+	for key, info in pairs(active_workspaces) do
+		if key ~= exclude_key and info.mount_dir == mount_dir then
+			count = count + 1
 		end
 	end
-	return nil
+	return count
+end
+
+local function most_specific_workspace_for_path(path, exclude_key)
+	local best = nil
+	local best_len = -1
+	for key, info in pairs(active_workspaces) do
+		if key ~= exclude_key and path_inside(path, info.workspace_dir) then
+			local len = #vim.fs.normalize(info.workspace_dir)
+			if len > best_len then
+				best = info
+				best_len = len
+			end
+		end
+	end
+	return best
+end
+
+local function find_workspace(cwd)
+	local explicit_cwd = cwd ~= nil
+	local target_cwd = vim.fs.normalize(cwd or vim.fn.getcwd())
+
+	if not explicit_cwd then
+		local cur_tab = vim.api.nvim_get_current_tabpage()
+		for _, info in pairs(active_workspaces) do
+			if info.tabpage == cur_tab and path_inside(target_cwd, info.mount_dir) then
+				return info
+			end
+		end
+	end
+
+	local best = most_specific_workspace_for_path(target_cwd)
+	if best then
+		return best
+	end
+
+	local best_mount = nil
+	local best_mount_len = -1
+	for _, info in pairs(active_workspaces) do
+		if path_inside(target_cwd, info.mount_dir) then
+			local len = #vim.fs.normalize(info.mount_dir)
+			if len > best_mount_len then
+				best_mount = info
+				best_mount_len = len
+			end
+		end
+	end
+	return best_mount
 end
 
 local function effective_remote_dir(info, cwd)
-	local base = info.remote_dir
+	local norm_cwd = vim.fs.normalize(cwd or vim.fn.getcwd())
+	local norm_mnt = vim.fs.normalize(info.mount_dir)
+
+	if not path_inside(norm_cwd, norm_mnt) then
+		return info.remote_dir or info.path or ""
+	end
+
+	local base = info.mount_remote_root
+	if base == nil then
+		base = info.remote_dir
+	end
 	if base == nil then
 		base = info.path or ""
 	end
 
-	local norm_cwd = vim.fs.normalize(cwd or vim.fn.getcwd())
-	local norm_mnt = vim.fs.normalize(info.mount_dir)
-	if norm_cwd == norm_mnt or not vim.startswith(norm_cwd, norm_mnt .. "/") then
+	if norm_cwd == norm_mnt then
 		return base
 	end
 
@@ -110,26 +187,36 @@ local function parse_connect_args(fargs)
 end
 
 local function open_remote_workspace(info)
-	-- Reuse existing tab if this mount is already open.
+	-- Reuse existing tab if this workspace is already open.
 	if info.tabpage and vim.api.nvim_tabpage_is_valid(info.tabpage) then
 		vim.api.nvim_set_current_tabpage(info.tabpage)
 		return
 	end
 
 	vim.cmd("tabnew")
-	vim.cmd("tcd " .. vim.fn.fnameescape(info.mount_dir))
+	vim.cmd("tcd " .. vim.fn.fnameescape(info.workspace_dir))
 	info.tabpage = vim.api.nvim_get_current_tabpage()
 
-	pcall(vim.cmd, "Neotree show dir=" .. vim.fn.fnameescape(info.mount_dir))
+	pcall(vim.cmd, "Neotree show dir=" .. vim.fn.fnameescape(info.workspace_dir))
 end
 
 local function disconnect_one(info, force)
-	-- Check for modified buffers inside this mount unless forced.
+	local still_shared = count_workspaces_for_mount(info.mount_dir, info.key) > 0
+
+	-- Check for modified buffers belonging to this workspace (or the whole mount if unmounting).
 	local remote_bufs = {}
 	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
 		if vim.api.nvim_buf_is_loaded(buf) then
 			local name = vim.api.nvim_buf_get_name(buf)
-			if path_inside(name, info.mount_dir) then
+			local belongs
+			if not still_shared then
+				belongs = path_inside(name, info.mount_dir)
+			else
+				belongs = path_inside(name, info.workspace_dir)
+					and most_specific_workspace_for_path(name) == info
+			end
+
+			if belongs then
 				if not force and vim.bo[buf].modified then
 					vim.notify(
 						"Unsaved changes in " .. vim.fn.fnamemodify(name, ":t") .. ". Save or use :Ydisconnect!",
@@ -142,13 +229,13 @@ local function disconnect_one(info, force)
 		end
 	end
 
-	-- Let listeners (e.g. remote ToggleTerm) close sessions bound to this mount before unmount.
+	-- Let listeners (e.g. remote ToggleTerm) close sessions bound to this workspace before cleanup.
 	pcall(vim.api.nvim_exec_autocmds, "User", {
 		pattern = "YconnectDisconnect",
 		data = info,
 	})
 
-	-- Step out of the mount directory so fusermount doesn't report "Device or resource busy".
+	-- Step out of the workspace/mount directory so fusermount doesn't report "Device or resource busy".
 	local fallback_dir = (info.origin_cwd and vim.fn.isdirectory(info.origin_cwd) == 1) and info.origin_cwd
 		or (vim.env.HOME or "/")
 
@@ -162,7 +249,7 @@ local function disconnect_one(info, force)
 		end
 	end
 
-	if path_inside(vim.fn.getcwd(), info.mount_dir) then
+	if not still_shared and path_inside(vim.fn.getcwd(), info.mount_dir) then
 		pcall(vim.cmd, "cd " .. vim.fn.fnameescape(fallback_dir))
 	end
 
@@ -172,15 +259,21 @@ local function disconnect_one(info, force)
 		end
 	end
 
-	active_mounts[info.mount_dir] = nil
+	active_workspaces[info.key] = nil
+	local display = workspace_display_name(info)
+
+	if still_shared then
+		vim.notify("Closed workspace: " .. display .. " (mount still in use)", vim.log.levels.INFO)
+		return true
+	end
 
 	local handler = handlers[info.type]
 	if handler then
 		handler.unmount(info.mount_dir, { sync = false }, function(ok, err)
 			if ok then
-				vim.notify("Disconnected: " .. info.type .. ":" .. info.label, vim.log.levels.INFO)
+				vim.notify("Disconnected: " .. display, vim.log.levels.INFO)
 			else
-				vim.notify("Ydisconnect warning (" .. info.label .. "): " .. tostring(err), vim.log.levels.WARN)
+				vim.notify("Ydisconnect warning (" .. display .. "): " .. tostring(err), vim.log.levels.WARN)
 			end
 		end)
 	end
@@ -244,7 +337,7 @@ local function cmd_yconnect(cmd_opts)
 	end
 	local address = saved and saved.address or target_arg
 	local resolved_path = remote_path or (saved and saved.path) or ""
-	local alias = parsed.save_alias or (saved and target_arg) or nil
+	local alias = parsed.save_alias or (saved and (not remote_path or remote_path == saved.path) and target_arg) or nil
 	local label = alias or address
 
 	if parsed.save_alias == "" then
@@ -252,9 +345,19 @@ local function cmd_yconnect(cmd_opts)
 		return
 	end
 
-	local mount_dir = make_mount_dir(conn_type, label, resolved_path)
-	if active_mounts[mount_dir] then
-		open_remote_workspace(active_mounts[mount_dir])
+	local mount_dir = mount_dir_for(conn_type, handler, address, label, resolved_path)
+	if not handler.mount_dir and active_workspaces[mount_dir] then
+		if parsed.save_alias then
+			store.set(parsed.save_alias, {
+				type = conn_type,
+				address = address,
+				path = resolved_path,
+			})
+			active_workspaces[mount_dir].alias = parsed.save_alias
+			active_workspaces[mount_dir].label = parsed.save_alias
+			vim.notify("Saved remote alias: " .. parsed.save_alias .. " -> " .. address, vim.log.levels.INFO)
+		end
+		open_remote_workspace(active_workspaces[mount_dir])
 		return
 	end
 
@@ -273,18 +376,10 @@ local function cmd_yconnect(cmd_opts)
 		end
 
 		meta = meta or {}
-		local info = {
-			type = conn_type,
-			alias = alias,
-			label = label,
-			address = address,
-			path = resolved_path,
-			remote_dir = meta.remote_dir ~= nil and meta.remote_dir or resolved_path,
-			runtime = meta.runtime,
-			mount_dir = mount_dir,
-			origin_cwd = origin_cwd,
-		}
-		active_mounts[mount_dir] = info
+		local actual_mount_dir = meta.mount_dir or mount_dir
+		local workspace_dir = meta.workspace_dir or actual_mount_dir
+		local remote_dir = meta.remote_dir ~= nil and meta.remote_dir or resolved_path
+		local mount_remote_root = meta.mount_remote_root ~= nil and meta.mount_remote_root or remote_dir
 
 		-- Only save the alias once the connection actually worked.
 		if parsed.save_alias then
@@ -296,8 +391,34 @@ local function cmd_yconnect(cmd_opts)
 			vim.notify("Saved remote alias: " .. parsed.save_alias .. " -> " .. address, vim.log.levels.INFO)
 		end
 
+		local existing = active_workspaces[workspace_dir]
+		if existing then
+			if parsed.save_alias then
+				existing.alias = parsed.save_alias
+				existing.label = parsed.save_alias
+			end
+			open_remote_workspace(existing)
+			return
+		end
+
+		local info = {
+			key = workspace_dir,
+			type = conn_type,
+			alias = alias,
+			label = label,
+			address = address,
+			path = resolved_path,
+			mount_dir = actual_mount_dir,
+			workspace_dir = workspace_dir,
+			mount_remote_root = mount_remote_root,
+			remote_dir = remote_dir,
+			runtime = meta.runtime,
+			origin_cwd = origin_cwd,
+		}
+		active_workspaces[workspace_dir] = info
+
 		open_remote_workspace(info)
-		vim.notify("Connected: " .. conn_type .. ":" .. label, vim.log.levels.INFO)
+		vim.notify("Connected: " .. workspace_display_name(info), vim.log.levels.INFO)
 	end)
 end
 
@@ -305,19 +426,19 @@ local function cmd_ydisconnect(cmd_opts)
 	local args = cmd_opts.fargs
 	local force = cmd_opts.bang
 
-	if next(active_mounts) == nil then
+	if next(active_workspaces) == nil then
 		vim.notify("No active remote connections.", vim.log.levels.INFO)
 		return
 	end
 
-	-- `:Ydisconnect` -> current tab's mount, or the only active mount
+	-- `:Ydisconnect` -> current tab's workspace, or the only active workspace
 	if #args == 0 then
-		local current = find_mount_for_cwd()
+		local current = find_workspace()
 		if current then
 			disconnect_one(current, force)
 			return
 		end
-		local list = vim.tbl_values(active_mounts)
+		local list = vim.tbl_values(active_workspaces)
 		if #list == 1 then
 			disconnect_one(list[1], force)
 			return
@@ -326,19 +447,23 @@ local function cmd_ydisconnect(cmd_opts)
 		return
 	end
 
-	local arg1, arg2 = args[1], args[2]
+	local arg1, arg2, arg3 = args[1], args[2], args[3]
 	local targets = {}
 
 	if handlers[arg1] then
-		for _, info in pairs(active_mounts) do
-			if info.type == arg1 and (not arg2 or info.label == arg2 or info.address == arg2) then
+		for _, info in pairs(active_workspaces) do
+			local match_target = not arg2 or info.label == arg2 or info.address == arg2
+			local match_path = not arg3 or info.path == arg3 or info.remote_dir == arg3
+			if info.type == arg1 and match_target and match_path then
 				table.insert(targets, info)
 			end
 		end
 	else
-		-- `:Ydisconnect user-laptop2`
-		for _, info in pairs(active_mounts) do
-			if info.label == arg1 or info.address == arg1 then
+		-- `:Ydisconnect user-laptop2 [path]`
+		for _, info in pairs(active_workspaces) do
+			local match_target = info.label == arg1 or info.address == arg1
+			local match_path = not arg2 or info.path == arg2 or info.remote_dir == arg2
+			if match_target and match_path then
 				table.insert(targets, info)
 			end
 		end
@@ -407,7 +532,7 @@ local function complete_ydisconnect(arglead, cmdline)
 		end
 	end
 
-	for _, info in pairs(active_mounts) do
+	for _, info in pairs(active_workspaces) do
 		if idx == 1 then
 			add(info.type)
 			add(info.label)
@@ -422,11 +547,11 @@ local function complete_ydisconnect(arglead, cmdline)
 end
 
 function M.current(cwd)
-	return find_mount_for_cwd(cwd)
+	return find_workspace(cwd)
 end
 
 function M.terminal_spec(cwd)
-	local info = find_mount_for_cwd(cwd)
+	local info = find_workspace(cwd)
 	if not info then
 		return nil
 	end
@@ -438,8 +563,8 @@ function M.terminal_spec(cwd)
 
 	local dir = effective_remote_dir(info, cwd)
 	return {
-		key = info.mount_dir,
-		name = info.type .. ":" .. info.label,
+		key = info.key,
+		name = workspace_display_name(info),
 		cmd = handler.terminal_cmd(info, dir),
 		-- Run host ssh/distrobox process outside the FUSE mount so fusermount never sees it busy.
 		dir = vim.env.HOME or "/",
@@ -447,12 +572,12 @@ function M.terminal_spec(cwd)
 end
 
 function M.status()
-	local info = find_mount_for_cwd()
+	local info = find_workspace()
 	if not info then
 		return ""
 	end
 	local icon = info.type == "distrobox" and "󰆦 " or "󰣀 "
-	return icon .. info.type .. ":" .. info.label
+	return icon .. workspace_display_name(info)
 end
 
 function M.setup()
@@ -472,16 +597,20 @@ function M.setup()
 	vim.api.nvim_create_autocmd("VimLeavePre", {
 		group = vim.api.nvim_create_augroup("yconnect_cleanup", { clear = true }),
 		callback = function()
-			if next(active_mounts) == nil then
+			if next(active_workspaces) == nil then
 				return
 			end
 			pcall(vim.cmd, "cd " .. vim.fn.fnameescape(vim.env.HOME or "/"))
-			for mount_dir, info in pairs(active_mounts) do
-				local handler = handlers[info.type]
-				if handler then
-					handler.unmount(mount_dir, { sync = true })
+			local unmounted = {}
+			for key, info in pairs(active_workspaces) do
+				if not unmounted[info.mount_dir] then
+					unmounted[info.mount_dir] = true
+					local handler = handlers[info.type]
+					if handler then
+						handler.unmount(info.mount_dir, { sync = true })
+					end
 				end
-				active_mounts[mount_dir] = nil
+				active_workspaces[key] = nil
 			end
 		end,
 	})
