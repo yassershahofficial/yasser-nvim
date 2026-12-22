@@ -22,8 +22,10 @@ Typical setup on Debian / Ubuntu / WSL
 ### 1. Install required tools
 
 ```bash
-sudo apt update && sudo apt install -y git curl unzip build-essential ripgrep
+sudo apt update && sudo apt install -y git curl unzip build-essential ripgrep python3 kitty imagemagick
 ```
+
+`kitty` and `imagemagick` enable inline image previews via `snacks.nvim` (other terminals automatically fall back to your system image viewer).
 
 ### 2. Install Neovim is 0.10 or newer
 
@@ -88,7 +90,8 @@ Pick and choose only what you need:
 | ------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | **win32yank**       | Sync Neovim clipboard with Windows on WSL                            | Download from [win32yank releases](https://github.com/equalsraf/win32yank/releases) and place `win32yank.exe` on your `PATH` |
 | **PlatformIO Core** | Embedded development workflows (loaded only when `pio` is installed) | `sudo apt install -y platformio`                                                                                             |
-| **sshfs**           | Mount remote SSH & Distrobox workspaces (`lua/remote/`)              | `sudo apt install -y sshfs`                                                                                                  |
+| **sshfs**           | Mount remote SSH & Distrobox workspaces (`:Yconnect ssh` / `:Yconnect distrobox`)                 | `sudo apt install -y sshfs`                                                                                                  |
+| **Distrobox**       | Mount & open terminals in containerized Linux environments (`:Yconnect distrobox`, needs `sshfs`) | `sudo apt install -y distrobox podman`                                                                                       |
 
 ## Features
 
