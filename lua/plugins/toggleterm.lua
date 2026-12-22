@@ -1,10 +1,14 @@
 local SHELL_ID = 1
+local REMOTE_ID_BASE = 100
 
 local function shell_height()
   return require("settings.apply").get("terminal", "shell_height") or 15
 end
 
 local shell_term = nil
+-- { [mount_dir] = { id = number, term = Terminal } }
+local remote_terms = {}
+local next_remote_id = REMOTE_ID_BASE
 
 local function is_editor_win(win)
   if not vim.api.nvim_win_is_valid(win) then
@@ -35,7 +39,17 @@ local function find_editor_win()
   return nil
 end
 
-local function get_shell_term()
+local function bind_term_open(term)
+  vim.keymap.set("t", "<C-q>", "<C-\\><C-n><Cmd>checktime<CR>", {
+    buffer = term.bufnr,
+    silent = true,
+    nowait = true,
+    desc = "Terminal normal mode, reload changed files",
+  })
+  vim.cmd("startinsert!")
+end
+
+local function get_local_shell_term()
   local terms = require("toggleterm.terminal")
   local existing = terms.get(SHELL_ID, true)
   if existing then
@@ -51,17 +65,69 @@ local function get_shell_term()
     hidden = true,
     close_on_exit = true,
     start_in_insert = true,
-    on_open = function(term)
-      vim.keymap.set("t", "<C-q>", "<C-\\><C-n><Cmd>checktime<CR>", {
-        buffer = term.bufnr,
-        silent = true,
-        nowait = true,
-        desc = "Terminal normal mode, reload changed files",
-      })
-      vim.cmd("startinsert!")
-    end,
+    on_open = bind_term_open,
   })
   return shell_term
+end
+
+local function get_remote_shell_term(spec)
+  local terms = require("toggleterm.terminal")
+  local entry = remote_terms[spec.key]
+
+  if entry then
+    local existing = terms.get(entry.id, true)
+    if existing and existing.bufnr and vim.api.nvim_buf_is_valid(existing.bufnr) then
+      entry.term = existing
+      return existing
+    end
+  else
+    entry = { id = next_remote_id }
+    next_remote_id = next_remote_id + 1
+    remote_terms[spec.key] = entry
+  end
+
+  local term = terms.Terminal:new({
+    count = entry.id,
+    cmd = spec.cmd,
+    dir = spec.dir,
+    display_name = spec.name,
+    direction = "horizontal",
+    hidden = true,
+    close_on_exit = true,
+    start_in_insert = true,
+    on_open = bind_term_open,
+  })
+  entry.term = term
+  return term
+end
+
+local function find_current_managed_term()
+  local cur_buf = vim.api.nvim_get_current_buf()
+  if shell_term and shell_term.bufnr == cur_buf then
+    return shell_term
+  end
+  for _, entry in pairs(remote_terms) do
+    if entry.term and entry.term.bufnr == cur_buf then
+      return entry.term
+    end
+  end
+  return nil
+end
+
+local function close_remote_term(mount_dir)
+  local entry = remote_terms[mount_dir]
+  if not entry then
+    return
+  end
+  remote_terms[mount_dir] = nil
+  if entry.term then
+    pcall(function()
+      if entry.term:is_open() then
+        entry.term:close()
+      end
+      entry.term:shutdown()
+    end)
+  end
 end
 
 local function open_shell_under_editor(term)
@@ -105,7 +171,17 @@ local function toggle_editor_terminal()
     return
   end
 
-  local term = get_shell_term()
+  -- If currently focused inside any managed shell terminal (local or remote), close it.
+  local active = find_current_managed_term()
+  if active and active:is_open() then
+    active:close()
+    return
+  end
+
+  local remote_ok, remote = pcall(require, "remote")
+  local spec = remote_ok and remote.terminal_spec and remote.terminal_spec() or nil
+  local term = spec and get_remote_shell_term(spec) or get_local_shell_term()
+
   if term:is_open() then
     term:close()
     return
@@ -113,6 +189,16 @@ local function toggle_editor_terminal()
 
   open_shell_under_editor(term)
 end
+
+vim.api.nvim_create_autocmd("User", {
+  group = vim.api.nvim_create_augroup("yconnect_toggleterm_cleanup", { clear = true }),
+  pattern = "YconnectDisconnect",
+  callback = function(ev)
+    if ev.data and ev.data.mount_dir then
+      close_remote_term(ev.data.mount_dir)
+    end
+  end,
+})
 
 return {
   {

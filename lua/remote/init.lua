@@ -9,7 +9,7 @@ local handlers = {
 	distrobox = distrobox,
 }
 
--- { [mount_dir] = { type, alias, label, address, path, mount_dir, tabpage, origin_cwd } }
+-- { [mount_dir] = { type, alias, label, address, path, remote_dir, runtime, mount_dir, tabpage, origin_cwd } }
 local active_mounts = {}
 
 local function safe_slug(str)
@@ -41,11 +41,47 @@ local function find_mount_for_cwd(cwd)
 	return nil
 end
 
+local function effective_remote_dir(info, cwd)
+	local base = info.remote_dir
+	if base == nil then
+		base = info.path or ""
+	end
+
+	local norm_cwd = vim.fs.normalize(cwd or vim.fn.getcwd())
+	local norm_mnt = vim.fs.normalize(info.mount_dir)
+	if norm_cwd == norm_mnt or not vim.startswith(norm_cwd, norm_mnt .. "/") then
+		return base
+	end
+
+	local rel = norm_cwd:sub(#norm_mnt + 2)
+	if rel == "" then
+		return base
+	end
+
+	if base == "" or base == "~" then
+		return "~/" .. rel
+	elseif base == "/" then
+		return "/" .. rel
+	else
+		return base:gsub("/+$", "") .. "/" .. rel
+	end
+end
+
+local function saved_for_type(conn_type)
+	local all = store.load()
+	local filtered = {}
+	for name, entry in pairs(all) do
+		if entry.type == conn_type then
+			filtered[name] = entry
+		end
+	end
+	return filtered
+end
+
 local function parse_connect_args(fargs)
 	local opts = {
 		save_alias = nil,
 		remove_alias = nil,
-		list = false,
 		positional = {},
 	}
 
@@ -63,9 +99,6 @@ local function parse_connect_args(fargs)
 			i = i + 2
 		elseif vim.startswith(arg, "--remove=") then
 			opts.remove_alias = arg:sub(#"--remove=" + 1)
-			i = i + 1
-		elseif arg == "--list" then
-			opts.list = true
 			i = i + 1
 		else
 			table.insert(opts.positional, arg)
@@ -108,6 +141,12 @@ local function disconnect_one(info, force)
 			end
 		end
 	end
+
+	-- Let listeners (e.g. remote ToggleTerm) close sessions bound to this mount before unmount.
+	pcall(vim.api.nvim_exec_autocmds, "User", {
+		pattern = "YconnectDisconnect",
+		data = info,
+	})
 
 	-- Step out of the mount directory so fusermount doesn't report "Device or resource busy".
 	local fallback_dir = (info.origin_cwd and vim.fn.isdirectory(info.origin_cwd) == 1) and info.origin_cwd
@@ -152,27 +191,6 @@ end
 local function cmd_yconnect(cmd_opts)
 	local parsed = parse_connect_args(cmd_opts.fargs)
 
-	if parsed.list then
-		local hosts = store.load()
-		local names = vim.tbl_keys(hosts)
-		table.sort(names)
-		if #names == 0 then
-			vim.notify(
-				"No saved remotes. Use: :Yconnect <ssh|distrobox> <target> [path] --save <alias>",
-				vim.log.levels.INFO
-			)
-			return
-		end
-		local lines = { "Saved remotes:" }
-		for _, name in ipairs(names) do
-			local h = hosts[name]
-			local p = (h.path and h.path ~= "") and (" " .. h.path) or ""
-			table.insert(lines, string.format("  %s -> %s %s%s", name, h.type, h.address, p))
-		end
-		vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
-		return
-	end
-
 	if parsed.remove_alias then
 		if store.remove(parsed.remove_alias) then
 			vim.notify("Removed saved remote: " .. parsed.remove_alias, vim.log.levels.INFO)
@@ -183,6 +201,16 @@ local function cmd_yconnect(cmd_opts)
 	end
 
 	local pos = parsed.positional
+
+	-- Per-backend listing: `:Yconnect ssh list` or `:Yconnect distrobox list`
+	if pos[1] and handlers[pos[1]] and pos[2] == "list" and not parsed.save_alias then
+		local handler = handlers[pos[1]]
+		if handler.list then
+			handler.list(saved_for_type(pos[1]))
+		end
+		return
+	end
+
 	local conn_type, target_arg, remote_path
 
 	-- Support shorthand: `:Yconnect user-laptop2 [override_path]`
@@ -204,7 +232,7 @@ local function cmd_yconnect(cmd_opts)
 	local handler = conn_type and handlers[conn_type]
 	if not handler or not target_arg then
 		vim.notify(
-			"Usage: :Yconnect <ssh|distrobox> <target|alias> [remote_path] [--save <alias> | --remove <alias> | --list]",
+			"Usage: :Yconnect <ssh|distrobox> <target|alias|list> [remote_path] [--save <alias> | --remove <alias>]",
 			vim.log.levels.WARN
 		)
 		return
@@ -238,18 +266,21 @@ local function cmd_yconnect(cmd_opts)
 		address = address,
 		path = resolved_path,
 		mount_dir = mount_dir,
-	}, function(ok, err)
+	}, function(ok, err, meta)
 		if not ok then
 			vim.notify("Yconnect failed: " .. tostring(err), vim.log.levels.ERROR)
 			return
 		end
 
+		meta = meta or {}
 		local info = {
 			type = conn_type,
 			alias = alias,
 			label = label,
 			address = address,
 			path = resolved_path,
+			remote_dir = meta.remote_dir ~= nil and meta.remote_dir or resolved_path,
+			runtime = meta.runtime,
 			mount_dir = mount_dir,
 			origin_cwd = origin_cwd,
 		}
@@ -332,11 +363,12 @@ local function complete_yconnect(arglead, cmdline)
 	if idx == 1 then
 		vim.list_extend(items, vim.tbl_keys(handlers))
 		vim.list_extend(items, store.names())
-		vim.list_extend(items, { "--list", "--remove" })
+		vim.list_extend(items, { "--remove" })
 	elseif idx == 2 then
 		if parts[2] == "--remove" then
 			vim.list_extend(items, store.names())
 		elseif handlers[parts[2]] then
+			table.insert(items, "list")
 			vim.list_extend(items, store.names(parts[2]))
 			if parts[2] == "ssh" then
 				vim.list_extend(items, store.ssh_config_hosts())
@@ -347,7 +379,7 @@ local function complete_yconnect(arglead, cmdline)
 			vim.list_extend(items, { "--save" })
 		end
 	else
-		vim.list_extend(items, { "--save", "--remove", "--list" })
+		vim.list_extend(items, { "--save", "--remove" })
 	end
 
 	local seen = {}
@@ -389,6 +421,31 @@ local function complete_ydisconnect(arglead, cmdline)
 	end, items)
 end
 
+function M.current(cwd)
+	return find_mount_for_cwd(cwd)
+end
+
+function M.terminal_spec(cwd)
+	local info = find_mount_for_cwd(cwd)
+	if not info then
+		return nil
+	end
+
+	local handler = handlers[info.type]
+	if not handler or not handler.terminal_cmd then
+		return nil
+	end
+
+	local dir = effective_remote_dir(info, cwd)
+	return {
+		key = info.mount_dir,
+		name = info.type .. ":" .. info.label,
+		cmd = handler.terminal_cmd(info, dir),
+		-- Run host ssh/distrobox process outside the FUSE mount so fusermount never sees it busy.
+		dir = vim.env.HOME or "/",
+	}
+end
+
 function M.status()
 	local info = find_mount_for_cwd()
 	if not info then
@@ -402,7 +459,7 @@ function M.setup()
 	vim.api.nvim_create_user_command("Yconnect", cmd_yconnect, {
 		nargs = "+",
 		complete = complete_yconnect,
-		desc = "Mount a remote or distrobox directory (:Yconnect <ssh|distrobox> <target> [path] [--save alias])",
+		desc = "Mount a remote or distrobox directory (:Yconnect <ssh|distrobox> <target|list> [path] [--save alias])",
 	})
 
 	vim.api.nvim_create_user_command("Ydisconnect", cmd_ydisconnect, {

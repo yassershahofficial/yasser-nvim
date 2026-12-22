@@ -109,7 +109,7 @@ Pick and choose only what you need:
 - Telescope fuzzy finder for files, grep, buffers, and help (`<leader>f*`)
 
 ### Editing and language tooling
-
+ 
 - Treesitter syntax highlighting and indentation
 - LSP via Mason and nvim-lspconfig, with `lua_ls` and `clangd` installed by default (add others with `:MasonInstall`)
 - Autocomplete with nvim-cmp, LuaSnip, and friendly-snippets

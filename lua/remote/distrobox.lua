@@ -6,6 +6,10 @@ M.unmount = fuse.unmount
 
 local uv = vim.uv or vim.loop
 
+local function sh_quote(s)
+	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
 local function bridge_script_path()
 	local src = debug.getinfo(1, "S").source
 	if vim.startswith(src, "@") then
@@ -31,6 +35,31 @@ local function candidate_runtimes()
 	return out
 end
 
+local function parse_distrobox_list(stdout)
+	local rows = {}
+	local first = true
+	for line in (stdout or ""):gmatch("[^\r\n]+") do
+		if first then
+			first = false
+		else
+			local parts = vim.split(line, "|", { plain = true })
+			local name = parts[2] and vim.trim(parts[2]) or ""
+			if name ~= "" then
+				table.insert(rows, {
+					id = parts[1] and vim.trim(parts[1]) or "",
+					name = name,
+					status = parts[3] and vim.trim(parts[3]) or "",
+					image = parts[4] and vim.trim(parts[4]) or "",
+				})
+			end
+		end
+	end
+	table.sort(rows, function(a, b)
+		return a.name < b.name
+	end)
+	return rows
+end
+
 local function detect_container(name, cb)
 	local runtimes = candidate_runtimes()
 	if #runtimes == 0 then
@@ -40,7 +69,7 @@ local function detect_container(name, cb)
 
 	local function try_index(i)
 		if i > #runtimes then
-			cb(nil, nil, "Distrobox container '" .. name .. "' not found. Check :!distrobox list")
+			cb(nil, nil, "Distrobox container '" .. name .. "' not found. Run :Yconnect distrobox list")
 			return
 		end
 
@@ -140,25 +169,103 @@ function M.list_containers()
 		return {}
 	end
 
+	local rows = parse_distrobox_list(res.stdout)
 	local out = {}
 	local seen = {}
-	local first = true
-	for line in res.stdout:gmatch("[^\r\n]+") do
-		if first then
-			first = false
-		else
-			local parts = vim.split(line, "|", { plain = true })
-			if parts[2] then
-				local name = vim.trim(parts[2])
-				if name ~= "" and not seen[name] then
-					seen[name] = true
-					table.insert(out, name)
-				end
+	for _, row in ipairs(rows) do
+		if not seen[row.name] then
+			seen[row.name] = true
+			table.insert(out, row.name)
+		end
+	end
+	return out
+end
+
+function M.list(saved)
+	saved = saved or {}
+
+	local function append_saved(lines)
+		local alias_names = vim.tbl_keys(saved)
+		table.sort(alias_names)
+		if #alias_names > 0 then
+			if #lines > 0 then
+				table.insert(lines, "")
+			end
+			table.insert(lines, "Saved distrobox aliases:")
+			for _, name in ipairs(alias_names) do
+				local h = saved[name]
+				local p = (h.path and h.path ~= "") and (" " .. h.path) or ""
+				table.insert(lines, string.format("  %s -> %s%s", name, h.address, p))
 			end
 		end
 	end
-	table.sort(out)
-	return out
+
+	if vim.fn.executable("distrobox") ~= 1 then
+		local lines = { "distrobox is not installed." }
+		append_saved(lines)
+		vim.notify(table.concat(lines, "\n"), vim.log.levels.WARN)
+		return
+	end
+
+	vim.system({ "distrobox", "list", "--no-color" }, { text = true }, function(res)
+		vim.schedule(function()
+			if res.code ~= 0 then
+				local err = (res.stderr and res.stderr ~= "") and vim.trim(res.stderr) or "distrobox list failed"
+				vim.notify("Yconnect distrobox list failed: " .. err, vim.log.levels.ERROR)
+				return
+			end
+
+			local rows = parse_distrobox_list(res.stdout)
+			local lines = { "Distrobox containers:" }
+			if #rows == 0 then
+				table.insert(lines, "  (none)")
+			else
+				for _, row in ipairs(rows) do
+					local details = {}
+					if row.status ~= "" then
+						table.insert(details, "[" .. row.status .. "]")
+					end
+					if row.image ~= "" then
+						table.insert(details, row.image)
+					end
+					local suffix = #details > 0 and ("  " .. table.concat(details, "  ")) or ""
+					table.insert(lines, "  " .. row.name .. suffix)
+				end
+			end
+
+			append_saved(lines)
+			vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
+		end)
+	end)
+end
+
+function M.terminal_cmd(info, container_dir)
+	local name = sh_quote(info.address)
+	local dir = container_dir or ""
+
+	if vim.fn.executable("distrobox") == 1 then
+		-- `--no-workdir` prevents distrobox from trying to cd into the host FUSE mountpoint.
+		-- When we have a concrete whitespace-free container path, pass `--workdir=<dir>` cleanly.
+		if dir ~= "" and dir ~= "~" and not vim.startswith(dir, "~/") and not dir:find("%s") then
+			return "distrobox enter --no-workdir --additional-flags "
+				.. sh_quote("--workdir=" .. dir)
+				.. " --name "
+				.. name
+		end
+		return "distrobox enter --no-workdir --name " .. name
+	end
+
+	local rt = info.runtime or candidate_runtimes()[1] or "podman"
+	local user = vim.env.USER or tostring(uv.getuid and uv.getuid() or "root")
+	local args = { sh_quote(rt), "exec", "-it", "--user", sh_quote(user) }
+	if dir ~= "" and dir ~= "~" and not vim.startswith(dir, "~/") then
+		table.insert(args, "--workdir")
+		table.insert(args, sh_quote(dir))
+	end
+	table.insert(args, name)
+	table.insert(args, "/bin/sh")
+	table.insert(args, "-l")
+	return table.concat(args, " ")
 end
 
 function M.mount(opts, cb)
@@ -196,6 +303,8 @@ function M.mount(opts, cb)
 			end
 
 			resolve_container_path(runtime, container, opts.path, function(target_path)
+				local meta = { remote_dir = target_path, runtime = runtime }
+
 				if fuse.is_stale_mount(mount_dir) then
 					fuse.unmount(mount_dir, { sync = true })
 				end
@@ -203,7 +312,7 @@ function M.mount(opts, cb)
 				vim.fn.mkdir(mount_dir, "p")
 
 				if fuse.is_mounted(mount_dir) then
-					cb(true, nil)
+					cb(true, nil, meta)
 					return
 				end
 
@@ -233,7 +342,7 @@ function M.mount(opts, cb)
 							cb(false, err)
 							return
 						end
-						cb(true, nil)
+						cb(true, nil, meta)
 					end)
 				end)
 			end)
