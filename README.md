@@ -66,7 +66,8 @@ On WSL, the terminal renders fonts on Windows, so install the font on the Window
 powershell.exe -Command "winget install --id DEVCOM.JetBrainsMonoNerdFont -e --accept-package-agreements --accept-source-agreements"
 ```
 
-Then set **JetBrainsMono Nerd Font** as your terminal font (Windows Terminal: Settings, Profile, Appearance, Font face).
+Try restarting the terminal/server to update the changes.
+If not automatically assigned, then manually set **JetBrainsMono Nerd Font** as your terminal font (Windows Terminal: Settings, Profile, Appearance, Font face).
 
 ### 5. Clone this config and launch Neovim
 
