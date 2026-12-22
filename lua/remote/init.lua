@@ -1,10 +1,12 @@
 local store = require("remote.store")
 local ssh = require("remote.ssh")
+local distrobox = require("remote.distrobox")
 
 local M = {}
 
 local handlers = {
 	ssh = ssh,
+	distrobox = distrobox,
 }
 
 -- { [mount_dir] = { type, alias, label, address, path, mount_dir, tabpage, origin_cwd } }
@@ -155,7 +157,10 @@ local function cmd_yconnect(cmd_opts)
 		local names = vim.tbl_keys(hosts)
 		table.sort(names)
 		if #names == 0 then
-			vim.notify("No saved remotes. Use: :Yconnect ssh user@ip [path] --save <alias>", vim.log.levels.INFO)
+			vim.notify(
+				"No saved remotes. Use: :Yconnect <ssh|distrobox> <target> [path] --save <alias>",
+				vim.log.levels.INFO
+			)
 			return
 		end
 		local lines = { "Saved remotes:" }
@@ -199,13 +204,16 @@ local function cmd_yconnect(cmd_opts)
 	local handler = conn_type and handlers[conn_type]
 	if not handler or not target_arg then
 		vim.notify(
-			"Usage: :Yconnect <ssh> <user@ip|alias> [remote_path] [--save <alias> | --remove <alias> | --list]",
+			"Usage: :Yconnect <ssh|distrobox> <target|alias> [remote_path] [--save <alias> | --remove <alias> | --list]",
 			vim.log.levels.WARN
 		)
 		return
 	end
 
 	local saved = store.get(target_arg)
+	if saved and saved.type ~= conn_type then
+		saved = nil
+	end
 	local address = saved and saved.address or target_arg
 	local resolved_path = remote_path or (saved and saved.path) or ""
 	local alias = parsed.save_alias or (saved and target_arg) or nil
@@ -332,6 +340,8 @@ local function complete_yconnect(arglead, cmdline)
 			vim.list_extend(items, store.names(parts[2]))
 			if parts[2] == "ssh" then
 				vim.list_extend(items, store.ssh_config_hosts())
+			elseif parts[2] == "distrobox" then
+				vim.list_extend(items, distrobox.list_containers())
 			end
 		else
 			vim.list_extend(items, { "--save" })
@@ -340,9 +350,15 @@ local function complete_yconnect(arglead, cmdline)
 		vim.list_extend(items, { "--save", "--remove", "--list" })
 	end
 
-	return vim.tbl_filter(function(item)
-		return vim.startswith(item, arglead)
-	end, items)
+	local seen = {}
+	local out = {}
+	for _, item in ipairs(items) do
+		if not seen[item] and vim.startswith(item, arglead) then
+			seen[item] = true
+			table.insert(out, item)
+		end
+	end
+	return out
 end
 
 local function complete_ydisconnect(arglead, cmdline)
@@ -378,21 +394,22 @@ function M.status()
 	if not info then
 		return ""
 	end
-	return "󰣀 " .. info.type .. ":" .. info.label
+	local icon = info.type == "distrobox" and "󰆦 " or "󰣀 "
+	return icon .. info.type .. ":" .. info.label
 end
 
 function M.setup()
 	vim.api.nvim_create_user_command("Yconnect", cmd_yconnect, {
 		nargs = "+",
 		complete = complete_yconnect,
-		desc = "Mount a remote directory (:Yconnect ssh user@ip [path] [--save alias])",
+		desc = "Mount a remote or distrobox directory (:Yconnect <ssh|distrobox> <target> [path] [--save alias])",
 	})
 
 	vim.api.nvim_create_user_command("Ydisconnect", cmd_ydisconnect, {
 		nargs = "*",
 		bang = true,
 		complete = complete_ydisconnect,
-		desc = "Unmount active remote directory (:Ydisconnect [ssh] [alias])",
+		desc = "Unmount active remote directory (:Ydisconnect [ssh|distrobox] [alias])",
 	})
 
 	vim.api.nvim_create_autocmd("VimLeavePre", {

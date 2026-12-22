@@ -88,7 +88,7 @@ Pick and choose only what you need:
 | ------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | **win32yank**       | Sync Neovim clipboard with Windows on WSL                            | Download from [win32yank releases](https://github.com/equalsraf/win32yank/releases) and place `win32yank.exe` on your `PATH` |
 | **PlatformIO Core** | Embedded development workflows (loaded only when `pio` is installed) | `sudo apt install -y platformio`                                                                                             |
-| **sshfs**           | Mount remote SSH workspaces (used by `lua/remote/ssh.lua`)           | `sudo apt install -y sshfs`                                                                                                  |
+| **sshfs**           | Mount remote SSH & Distrobox workspaces (`lua/remote/`)              | `sudo apt install -y sshfs`                                                                                                  |
 
 ## Features
 
