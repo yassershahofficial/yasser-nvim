@@ -185,11 +185,12 @@ local function apply_terminal(terminal)
 		pcall(vim.api.nvim_win_set_height, shell.window, terminal.shell_height)
 	end
 
-	-- Resize Cursor Agent sidebar (id 2) if currently open.
-	local agent = terms.get(2, true)
-	if agent and agent:is_open() and agent.window and vim.api.nvim_win_is_valid(agent.window) then
-		local width = math.max(30, math.floor(vim.o.columns * terminal.agent_width))
-		pcall(vim.api.nvim_win_set_width, agent.window, width)
+	-- Resize Cursor Agent sidebar (id 2 and remote agent sidebars 200+) if currently open.
+	local width = math.max(30, math.floor(vim.o.columns * terminal.agent_width))
+	for _, agent in ipairs(terms.get_all(true)) do
+		if (agent.id == 2 or agent.id >= 200) and agent:is_open() and agent.window and vim.api.nvim_win_is_valid(agent.window) then
+			pcall(vim.api.nvim_win_set_width, agent.window, width)
+		end
 	end
 end
 

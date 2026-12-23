@@ -298,6 +298,37 @@ function M.terminal_cmd(info, container_dir)
 	return table.concat(args, " ")
 end
 
+function M.agent_cmd(info, container_dir, opts)
+	opts = opts or {}
+	local bin = opts.bin
+	if not bin or bin == "" then
+		return nil
+	end
+
+	local agent_parts = { sh_quote(bin) }
+	for _, arg in ipairs(opts.args or {}) do
+		table.insert(agent_parts, sh_quote(arg))
+	end
+
+	if vim.fn.executable("distrobox") == 1 then
+		return M.terminal_cmd(info, container_dir) .. " -- " .. table.concat(agent_parts, " ")
+	end
+
+	local rt = info.runtime or candidate_runtimes()[1] or "podman"
+	local user = vim.env.USER or tostring(uv.getuid and uv.getuid() or "root")
+	local dir = container_dir or ""
+	local args = { sh_quote(rt), "exec", "-it", "--user", sh_quote(user) }
+	if dir ~= "" and dir ~= "~" and not vim.startswith(dir, "~/") then
+		table.insert(args, "--workdir")
+		table.insert(args, sh_quote(dir))
+	end
+	table.insert(args, sh_quote(info.address))
+	for _, part in ipairs(agent_parts) do
+		table.insert(args, part)
+	end
+	return table.concat(args, " ")
+end
+
 function M.mount(opts, cb)
 	if vim.fn.executable("sshfs") ~= 1 then
 		cb(false, "sshfs is not installed. Install it with: sudo apt install sshfs")

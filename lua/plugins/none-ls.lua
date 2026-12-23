@@ -13,14 +13,23 @@ return {
       local null_ls = require("null-ls")
       local b = null_ls.builtins
 
-      -- Prefer tools that exist so a missing binary cannot error on BufEnter.
+      -- Prefer tools that exist so a missing binary cannot error on BufEnter/BufWrite.
       local sources = {
-        b.formatting.stylua,
-        b.formatting.prettier,
-        b.formatting.clang_format,
-        b.formatting.sql_formatter,
         b.completion.spell,
       }
+
+      if vim.fn.executable("stylua") == 1 then
+        table.insert(sources, b.formatting.stylua)
+      end
+      if vim.fn.executable("prettier") == 1 then
+        table.insert(sources, b.formatting.prettier)
+      end
+      if vim.fn.executable("clang-format") == 1 then
+        table.insert(sources, b.formatting.clang_format)
+      end
+      if vim.fn.executable("sql-formatter") == 1 then
+        table.insert(sources, b.formatting.sql_formatter)
+      end
 
       if vim.fn.executable("eslint") == 1 or vim.fn.executable("eslint_d") == 1 then
         table.insert(sources, require("none-ls.diagnostics.eslint"))

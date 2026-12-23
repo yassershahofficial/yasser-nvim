@@ -571,6 +571,32 @@ function M.terminal_spec(cwd)
 	}
 end
 
+function M.agent_spec(opts, cwd)
+	local info = find_workspace(cwd)
+	if not info then
+		return nil
+	end
+
+	local handler = handlers[info.type]
+	if not handler or not handler.agent_cmd then
+		return nil
+	end
+
+	local dir = effective_remote_dir(info, cwd)
+	local cmd = handler.agent_cmd(info, dir, opts)
+	if not cmd or cmd == "" then
+		return nil
+	end
+
+	return {
+		key = info.key,
+		name = "cursor-agent:" .. workspace_display_name(info),
+		cmd = cmd,
+		-- Run host ssh/distrobox process outside the FUSE mount so fusermount never sees it busy.
+		dir = vim.env.HOME or "/",
+	}
+end
+
 function M.status()
 	local info = find_workspace()
 	if not info then

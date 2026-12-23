@@ -3,6 +3,70 @@
 -- This is complete code editor that contains all the necessary plugins to have the best programming experience
 -- Everything here are learn and copy from other programmer and AI
 
+-- Detect the active shell dynamically so Neovim follows whatever shell the user is using
+-- (e.g. bash -> bash, zsh -> zsh) instead of relying on a stale $SHELL or hardcoding zsh.
+local function detect_shell()
+	local known_shells = {
+		bash = true,
+		zsh = true,
+		fish = true,
+		sh = true,
+		dash = true,
+		ksh = true,
+		nu = true,
+		tcsh = true,
+		csh = true,
+	}
+
+	-- 1. Walk parent processes on Linux to find the shell that launched Neovim.
+	if vim.fn.has("linux") == 1 then
+		local pid = vim.fn.getpid()
+		for _ = 1, 6 do
+			local ok, lines = pcall(vim.fn.readfile, "/proc/" .. pid .. "/status")
+			if not ok or type(lines) ~= "table" then
+				break
+			end
+			local ppid = nil
+			for _, line in ipairs(lines) do
+				local m = line:match("^PPid:%s*(%d+)")
+				if m then
+					ppid = tonumber(m)
+					break
+				end
+			end
+			if not ppid or ppid <= 1 then
+				break
+			end
+			local exe = vim.fn.resolve("/proc/" .. ppid .. "/exe")
+			local base = vim.fn.fnamemodify(exe, ":t")
+			if known_shells[base] and vim.fn.executable(exe) == 1 then
+				return exe
+			end
+			pid = ppid
+		end
+	end
+
+	-- 2. Otherwise use $SHELL if it exists and is executable.
+	if vim.env.SHELL and vim.env.SHELL ~= "" and vim.fn.executable(vim.env.SHELL) == 1 then
+		return vim.env.SHELL
+	end
+
+	-- 3. Fallback to an available POSIX shell (bash first, never forcing zsh).
+	for _, candidate in ipairs({ "/bin/bash", "/usr/bin/bash", "/bin/sh", "/usr/bin/sh" }) do
+		if vim.fn.executable(candidate) == 1 then
+			return candidate
+		end
+	end
+
+	return nil
+end
+
+local detected_shell = detect_shell()
+if detected_shell then
+	vim.o.shell = detected_shell
+	vim.env.SHELL = detected_shell
+end
+
 -- basics(indention, numbering, blablaba)
 vim.opt.expandtab = true
 vim.opt.tabstop = 2
@@ -139,7 +203,13 @@ local function cursor_agent_bin()
 	return nil
 end
 
+local LOCAL_AGENT_ID = 2
+local REMOTE_AGENT_ID_BASE = 200
+
 local agent_term = nil
+-- { [workspace_key] = { id = number, term = Terminal } }
+local remote_agent_terms = {}
+local next_remote_agent_id = REMOTE_AGENT_ID_BASE
 
 local function agent_width()
 	local ratio = require("settings.apply").get("terminal", "agent_width") or 0.3
@@ -189,73 +259,161 @@ local function open_agent_sidebar(term)
 	end
 end
 
-local function toggle_cursor_agent()
-	local bin = cursor_agent_bin()
-	if not bin then
-		vim.notify("Cursor agent not found. Install Cursor CLI, then run: agent login", vim.log.levels.ERROR)
-		return
+local function bind_agent_open(term)
+	-- Force width every open; toggleterm defaults vertical size to 12 cols.
+	vim.cmd("vertical resize " .. agent_width())
+	vim.cmd("startinsert!")
+
+	local opts = { buffer = term.bufnr, silent = true, nowait = true }
+	-- Do not map <leader> here: Space+letter while chatting closes the split.
+	vim.keymap.set({ "n", "t" }, "<A-a>", function()
+		if term:is_open() then
+			term:close()
+		else
+			open_agent_sidebar(term)
+		end
+	end, vim.tbl_extend("force", opts, { desc = "Toggle Cursor Agent" }))
+
+	-- Forward Esc / Shift-Tab to the agent TUI instead of Neovim stealing them.
+	vim.keymap.set("t", "<Esc>", "<Esc>", opts)
+	vim.keymap.set("t", "<S-Tab>", "<S-Tab>", opts)
+	-- Leave terminal mode with Ctrl-q (safe; Esc is for the agent).
+	vim.keymap.set(
+		"t",
+		"<C-q>",
+		"<C-\\><C-n><Cmd>checktime<CR>",
+		vim.tbl_extend("force", opts, { desc = "Terminal normal mode, reload changed files" })
+	)
+end
+
+local function find_current_managed_agent()
+	local cur_buf = vim.api.nvim_get_current_buf()
+	if agent_term and agent_term.bufnr == cur_buf then
+		return agent_term
 	end
-
-	local ok, Terminal = pcall(function()
-		return require("toggleterm.terminal").Terminal
-	end)
-	if not ok or not Terminal then
-		vim.notify("toggleterm.nvim is not available", vim.log.levels.ERROR)
-		return
+	for _, entry in pairs(remote_agent_terms) do
+		if entry.term and entry.term.bufnr == cur_buf then
+			return entry.term
+		end
 	end
+	return nil
+end
 
-	-- --force auto-allows tool/web prompts so y / Shift+Tab / Esc are not required in the split.
-	local use_force = require("settings.apply").get("terminal", "agent_force") ~= false
-	local cmd = use_force and string.format("%s --force", vim.fn.shellescape(bin)) or vim.fn.shellescape(bin)
-
+local function get_local_agent_term(cmd)
 	local terms = require("toggleterm.terminal")
-	agent_term = terms.get(2, true)
+	agent_term = terms.get(LOCAL_AGENT_ID, true)
 	if not agent_term then
-		agent_term = Terminal:new({
+		agent_term = terms.Terminal:new({
 			-- Keep Agent off shell id 1 so <leader>tt never targets this split.
-			count = 2,
+			count = LOCAL_AGENT_ID,
 			cmd = cmd,
 			display_name = "cursor-agent",
 			direction = "vertical",
 			hidden = true,
 			close_on_exit = true,
 			start_in_insert = true,
-			on_open = function(term)
-				-- Force width every open; toggleterm defaults vertical size to 12 cols.
-				vim.cmd("vertical resize " .. agent_width())
-				vim.cmd("startinsert!")
-
-				local opts = { buffer = term.bufnr, silent = true, nowait = true }
-				-- Do not map <leader> here: Space+letter while chatting closes the split.
-				vim.keymap.set({ "n", "t" }, "<A-a>", function()
-					if term:is_open() then
-						term:close()
-					else
-						open_agent_sidebar(term)
-					end
-				end, vim.tbl_extend("force", opts, { desc = "Toggle Cursor Agent" }))
-
-				-- Forward Esc / Shift-Tab to the agent TUI instead of Neovim stealing them.
-				vim.keymap.set("t", "<Esc>", "<Esc>", opts)
-				vim.keymap.set("t", "<S-Tab>", "<S-Tab>", opts)
-				-- Leave terminal mode with Ctrl-q (safe; Esc is for the agent).
-				vim.keymap.set(
-					"t",
-					"<C-q>",
-					"<C-\\><C-n><Cmd>checktime<CR>",
-					vim.tbl_extend("force", opts, { desc = "Terminal normal mode, reload changed files" })
-				)
-			end,
+			on_open = bind_agent_open,
 		})
 	elseif agent_term.cmd ~= cmd then
 		-- Apply updated --force preference on the next spawn.
 		agent_term.cmd = cmd
 	end
+	return agent_term
+end
 
-	if agent_term:is_open() then
-		agent_term:close()
+local function get_remote_agent_term(spec)
+	local terms = require("toggleterm.terminal")
+	local entry = remote_agent_terms[spec.key]
+
+	if entry then
+		local existing = terms.get(entry.id, true)
+		if existing and existing.bufnr and vim.api.nvim_buf_is_valid(existing.bufnr) then
+			entry.term = existing
+			return existing
+		end
 	else
-		open_agent_sidebar(agent_term)
+		entry = { id = next_remote_agent_id }
+		next_remote_agent_id = next_remote_agent_id + 1
+		remote_agent_terms[spec.key] = entry
+	end
+
+	local term = terms.Terminal:new({
+		count = entry.id,
+		cmd = spec.cmd,
+		dir = spec.dir,
+		display_name = spec.name,
+		direction = "vertical",
+		hidden = true,
+		close_on_exit = true,
+		start_in_insert = true,
+		on_open = bind_agent_open,
+	})
+	entry.term = term
+	return term
+end
+
+local function close_remote_agent_term(key)
+	local entry = remote_agent_terms[key]
+	if not entry then
+		return
+	end
+	remote_agent_terms[key] = nil
+	if entry.term then
+		pcall(function()
+			if entry.term:is_open() then
+				entry.term:close()
+			end
+			entry.term:shutdown()
+		end)
+	end
+end
+
+vim.api.nvim_create_autocmd("User", {
+	group = vim.api.nvim_create_augroup("yconnect_agent_cleanup", { clear = true }),
+	pattern = "YconnectDisconnect",
+	callback = function(ev)
+		if ev.data then
+			local key = ev.data.key or ev.data.mount_dir
+			if key then
+				close_remote_agent_term(key)
+			end
+		end
+	end,
+})
+
+local function toggle_cursor_agent()
+	-- If currently focused inside any managed agent terminal (local or remote), close it.
+	local active = find_current_managed_agent()
+	if active and active:is_open() then
+		active:close()
+		return
+	end
+
+	local bin = cursor_agent_bin()
+	if not bin then
+		vim.notify("Cursor agent not found. Install Cursor CLI, then run: agent login", vim.log.levels.ERROR)
+		return
+	end
+
+	local ok, _ = pcall(require, "toggleterm.terminal")
+	if not ok then
+		vim.notify("toggleterm.nvim is not available", vim.log.levels.ERROR)
+		return
+	end
+
+	-- --force auto-allows tool/web prompts so y / Shift+Tab / Esc are not required in the split.
+	local use_force = require("settings.apply").get("terminal", "agent_force") ~= false
+	local agent_args = use_force and { "--force" } or {}
+	local local_cmd = use_force and string.format("%s --force", vim.fn.shellescape(bin)) or vim.fn.shellescape(bin)
+
+	local remote_ok, remote = pcall(require, "remote")
+	local spec = remote_ok and remote.agent_spec and remote.agent_spec({ bin = bin, args = agent_args }) or nil
+	local term = spec and get_remote_agent_term(spec) or get_local_agent_term(local_cmd)
+
+	if term:is_open() then
+		term:close()
+	else
+		open_agent_sidebar(term)
 	end
 end
 
