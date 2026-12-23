@@ -61,10 +61,56 @@ return {
 			button.key_format = "  %s"
 		end
 
-		-- Re-center dashboard when splits (e.g. Neo-tree, Cursor Agent) open/close.
+		-- Re-center dashboard when splits (e.g. Neo-tree, Cursor Agent) open/close,
+		-- and restore window-local options when that window switches to a normal buffer.
 		local last_dash_width = {}
+		local dash_wins = {}
+		local dash_group = vim.api.nvim_create_augroup("ynvim_dashboard_resize", { clear = true })
+
+		vim.api.nvim_create_autocmd("FileType", {
+			group = dash_group,
+			pattern = "dashboard",
+			callback = function()
+				local win = vim.api.nvim_get_current_win()
+				dash_wins[win] = true
+			end,
+		})
+
+		vim.api.nvim_create_autocmd("BufWinEnter", {
+			group = dash_group,
+			callback = function(ev)
+				local win = vim.api.nvim_get_current_win()
+				if not dash_wins[win] then
+					return
+				end
+				if vim.bo[ev.buf].filetype == "dashboard" or vim.bo[ev.buf].buftype ~= "" then
+					return
+				end
+				dash_wins[win] = nil
+				last_dash_width[win] = nil
+
+				local ok, settings = pcall(require, "settings.apply")
+				local editor = ok and settings.current().editor or nil
+				local wo = vim.wo[win]
+				if editor then
+					wo.number = editor.line_numbers ~= "off"
+					wo.relativenumber = editor.line_numbers == "relative"
+					wo.wrap = editor.wrap
+					wo.linebreak = editor.wrap
+					wo.cursorline = editor.cursorline
+				else
+					wo.number = vim.go.number
+					wo.relativenumber = vim.go.relativenumber
+					wo.wrap = vim.go.wrap
+					wo.linebreak = vim.go.linebreak
+					wo.cursorline = vim.go.cursorline
+				end
+				wo.signcolumn = "auto"
+			end,
+		})
+
 		vim.api.nvim_create_autocmd("WinResized", {
-			group = vim.api.nvim_create_augroup("ynvim_dashboard_resize", { clear = true }),
+			group = dash_group,
 			callback = function()
 				vim.schedule(function()
 					local prev_win = vim.api.nvim_get_current_win()
@@ -72,6 +118,7 @@ return {
 						if vim.api.nvim_win_is_valid(win) then
 							local buf = vim.api.nvim_win_get_buf(win)
 							if vim.bo[buf].filetype == "dashboard" then
+								dash_wins[win] = true
 								local w = vim.api.nvim_win_get_width(win)
 								if last_dash_width[win] ~= w then
 									last_dash_width[win] = w

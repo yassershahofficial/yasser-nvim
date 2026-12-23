@@ -28,7 +28,14 @@ return {
 
       git_ui.setup()
 
-      vim.keymap.set("n", "<leader>e", ":Neotree toggle left<CR>", { silent = true, desc = "Toggle File Explorer" })
+      vim.keymap.set("n", "<leader>e", function()
+        local ok_mode, ymode = pcall(require, "mode")
+        if ok_mode and ymode.is_terms_mode and ymode.is_terms_mode() then
+          ymode.toggle_sidebar()
+          return
+        end
+        vim.cmd("Neotree toggle left")
+      end, { silent = true, desc = "Toggle File Explorer / Servers Sidebar" })
     end,
   },
 }

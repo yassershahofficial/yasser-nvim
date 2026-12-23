@@ -46,6 +46,14 @@ return {
 								return require("remote").status() ~= ""
 							end,
 						},
+						{
+							function()
+								return require("mode").status()
+							end,
+							cond = function()
+								return require("mode").status() ~= ""
+							end,
+						},
 					},
 					lualine_c = { "filename" },
 					lualine_x = { "encoding", "fileformat", "filetype" },

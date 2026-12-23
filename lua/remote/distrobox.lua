@@ -211,6 +211,25 @@ function M.list_containers()
 	return out
 end
 
+function M.list_containers_async(cb)
+	if vim.fn.executable("distrobox") ~= 1 then
+		vim.schedule(function()
+			cb({})
+		end)
+		return
+	end
+
+	vim.system({ "distrobox", "list", "--no-color" }, { text = true }, function(res)
+		vim.schedule(function()
+			if not res or res.code ~= 0 or not res.stdout then
+				cb({})
+				return
+			end
+			cb(parse_distrobox_list(res.stdout))
+		end)
+	end)
+end
+
 function M.list(saved)
 	saved = saved or {}
 

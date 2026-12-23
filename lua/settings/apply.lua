@@ -41,7 +41,7 @@ local function is_normal_editor_win(win)
 	if bt ~= "" then
 		return false
 	end
-	if ft == "neo-tree" or ft == "toggleterm" or ft == "dashboard" or ft == "TelescopePrompt" then
+	if ft == "neo-tree" or ft == "toggleterm" or ft == "dashboard" or ft == "TelescopePrompt" or ft == "ymode-servers" then
 		return false
 	end
 	return true

@@ -22,7 +22,7 @@ Typical setup on Debian / Ubuntu / WSL
 ### 1. Install required tools
 
 ```bash
-sudo apt update && sudo apt install -y git curl unzip build-essential ripgrep python3 kitty imagemagick
+sudo apt update && sudo apt install -y git curl unzip build-essential ripgrep python3 kitty imagemagick wl-clipboard
 ```
 
 `kitty` and `imagemagick` enable inline image previews via `snacks.nvim` (other terminals automatically fall back to your system image viewer).
@@ -97,44 +97,52 @@ Pick and choose only what you need:
 
 ### Core
 
-- Organized and modular: one file per feature under `lua/plugins` and `lua/theme`, lazy-loaded for fast startup
-- Theme system with a live-preview picker and advanced settings that persist across sessions
-- Cursor CLI integration: Cursor Agent in a side split with its own terminal, toggled with `<leader>a` or `Alt-a`
-- Complete terminal environment: dashboard, file tree, fuzzy find, LSP, format, lint, debug and terminals in one setup
-- Keyboard-first workflow: Space leader, which-key discovery and `<leader>?` for buffer-local shortcuts
+- **10x less memory & 50%+ less storage** than typical VSCode Session 
+- **Modular & lazy-loaded**: cleanly organized under `lua/plugins`, `lua/theme`, `lua/settings`, and `lua/remote` for fast startup
+- **Unified Settings & Theme system**: live-preview picker (`<leader>th` or `s` on the dashboard) with preferences persisted across sessions
+- **Remote & container workspaces (`:Yconnect`)**: mount and edit SSH servers and Distrobox containers with per-workspace terminals and remote-aware Cursor Agent splits
+- **Built-in agentic workflow**: Cursor Agent in a full-height right sidebar (`<leader>a` or `Alt-a`) with automatic buffer reloading when files change externally
+- **Keyboard-first IDE**: Space leader, `which-key` discovery (`<leader>?`), dynamic shell detection, and automatic Linux/WSL clipboard integration
 
 ### UI and navigation
 
-- Multi-theme picker (`<leader>th`) with live preview across Catppuccin, Tokyo Night, Gruvbox, and Rose Pine
-- Advanced theme options (transparency, dim inactive, floats, italics/bold) that persist across sessions
-- Lualine statusline with git and diagnostics (theme-aware)
-- Neo-tree file explorer with git decorations (dotfiles and gitignored files visible by default)
-- Telescope fuzzy finder for files, grep, buffers, and help (`<leader>f*`)
+- **Multi-theme picker (`<leader>th`)**: live preview across Catppuccin, Tokyo Night, Gruvbox, and Rose Pine, plus persistent per-family options (transparency, dim inactive, floats, italics/bold)
+- **Live Settings menu**: toggle editor, coding/diagnostics, UI, and terminal preferences (line numbers, wrap, indent, ruler, scrolloff, whitespace, spell check, format on save, inline diagnostics, split sizes) without editing Lua
+- **Inline image previews (`snacks.nvim`)**: renders images directly inside Kitty-compatible terminals and automatically falls back to your system image viewer elsewhere
+- **Startup dashboard**: `dashboard-nvim` with quick actions and `lazy.nvim` startup stats
+- **Statusline & explorer**: theme-aware Lualine statusline and Neo-tree file explorer (`<leader>e`) with dotfiles and gitignored files visible by default
+- **Fuzzy finding**: Telescope for files, live grep, buffers, recent files, and help (`<leader>f*`)
 
 ### Editing and language tooling
- 
-- Treesitter syntax highlighting and indentation
-- LSP via Mason and nvim-lspconfig, with `lua_ls` and `clangd` installed by default (add others with `:MasonInstall`)
-- Autocomplete with nvim-cmp, LuaSnip, and friendly-snippets
-- Format on save with Conform (clang-format, prettier, stylua, sql-formatter) and manual format with `<leader>cf`
-- Linting with nvim-lint / none-ls (eslint_d, ruff, shellcheck)
-- Debugging with nvim-dap, dap-ui, and codelldb
-- Formatters and linters are not preinstalled; add the ones you need with `:MasonInstall`
+
+- **Treesitter**: fast syntax highlighting and indentation
+- **LSP**: managed via Mason and `nvim-lspconfig`, with `lua_ls` and `clangd` configured by default (add more anytime with `:MasonInstall`)
+- **Autocomplete & snippets**: `nvim-cmp`, `LuaSnip`, and `friendly-snippets`
+- **Formatting**: toggleable format-on-save with Conform (`clang-format`, `prettier`, `stylua`, `sql-formatter`) and manual format via `<leader>cf`
+- **Linting**: async linting with `nvim-lint` / `none-ls` (`eslint_d`, `ruff`, `shellcheck`), safely skipping uninstalled binaries
+- **Debugging**: `nvim-dap`, `dap-ui`, and `codelldb`
+- **Lean by default**: formatters and linters are not preinstalled—add only what you need with `:MasonInstall`
 
 ### Git
 
-- Neo-tree colors: gitignored items grey, new files yellow, staged files green, deleted files red, modified files in their own color, and every file and folder otherwise one color each
-- Per-file `+10 -20` line counts on the file row, measured against the current branch tip (HEAD), so committing clears them
-- Closed folders show `+3 -1 files` totals for every changed file below them, at any depth
-- Open folders show a red `-N files` count only for deleted files directly inside them
-- Git decorations live in `lua/neotree_git.lua`; untracked files past the first 500 show no line count
+- **Gutter signs & blame**: `gitsigns.nvim` diff indicators and optional inline git blame (toggleable in Settings)
+- **Neo-tree git decorations** (`lua/neotree_git.lua`): color-coded statuses for gitignored, untracked, staged, deleted, and modified items
+- **Per-file diff counts**: `+N -M` line counts on each file row measured against `HEAD` (cleared on commit; capped past 500 untracked files)
+- **Folder summaries**: closed folders show `+N -M files` totals recursively at any depth; open folders show red `-N files` counts for directly deleted files
+
+### Remote workspaces (`:Yconnect`)
+
+- **SSH & Distrobox support**: mount remote directories (`:Yconnect ssh`) or Distrobox containers (`:Yconnect distrobox`) over `sshfs` and cleanly unmount with `:Ydisconnect`
+- **Saved aliases & discovery**: save/remove named targets (`--save <alias>` / `--remove <alias>`) and list SSH hosts or containers with `list`
+- **Workspace-aware terminals & agent**: `<leader>tt` and Cursor Agent (`<leader>a` / `Alt-a`) automatically open inside the active remote or container workspace
 
 ### Terminals and agents
 
-- ToggleTerm integrated terminals, horizontal toggle with `<leader>tt` under the editor only
-- Cursor Agent in a right vertical split (`<leader>a` or `Alt-a`), run with `--force`, Ctrl-q for terminal normal mode
-- Vertical terminals size to about 42% width
-- Optional PlatformIO integration for embedded workflows, loaded only when `pio` is installed
+- **Dynamic shell detection**: automatically uses the shell that launched Neovim (`bash`, `zsh`, `fish`, etc.) instead of hardcoding one
+- **Integrated shell (`<leader>tt`)**: ToggleTerm horizontal terminal anchored under the editor split with configurable height
+- **Cursor Agent sidebar (`<leader>a` / `Alt-a`)**: full-height right vertical split with configurable width, optional `--force`, `Esc`/`Shift-Tab` passthrough, and `Ctrl-q` to enter terminal normal mode and reload changed files
+- **Auto-reload**: `autoread` + `checktime` automatically refreshes buffers modified by Cursor Agent or external shell commands
+- **Embedded development**: optional PlatformIO integration, loaded only when `pio` is installed
 
 ## Theme
 

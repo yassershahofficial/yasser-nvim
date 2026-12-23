@@ -165,6 +165,12 @@ local function open_shell_under_editor(term)
 end
 
 local function toggle_editor_terminal()
+  local ok_mode, ymode = pcall(require, "mode")
+  if ok_mode and ymode.is_terms_mode and ymode.is_terms_mode() then
+    vim.notify("Toggle terminal (<leader>tt) is disabled in :Ymode terms", vim.log.levels.INFO)
+    return
+  end
+
   local ok, _ = pcall(require, "toggleterm.terminal")
   if not ok then
     vim.notify("toggleterm.nvim is not available", vim.log.levels.ERROR)

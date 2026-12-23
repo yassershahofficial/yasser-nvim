@@ -151,6 +151,7 @@ require("lazy").setup({
 
 require("settings.apply").setup_from_prefs()
 require("remote").setup()
+require("mode").setup()
 
 -- Windows clipboard
 vim.opt.clipboard = "unnamedplus"
@@ -216,8 +217,41 @@ local function agent_width()
 	return math.max(30, math.floor(vim.o.columns * ratio))
 end
 
-local function open_agent_sidebar(term)
+local function notify_mode_agent_changed()
+	local ok_mode, ymode = pcall(require, "mode")
+	if ok_mode and ymode.on_agent_changed then
+		ymode.on_agent_changed()
+	end
+end
+
+local function is_agent_open_in_tab(term, tabpage)
+	if not term or not term:is_open() or not term.window or not vim.api.nvim_win_is_valid(term.window) then
+		return false
+	end
+	return vim.api.nvim_win_get_tabpage(term.window) == (tabpage or vim.api.nvim_get_current_tabpage())
+end
+
+local function close_agent_term(term, opts)
+	opts = opts or {}
+	if term and term:is_open() then
+		term:close()
+	end
+	if not opts.skip_notify then
+		notify_mode_agent_changed()
+	end
+end
+
+local function open_agent_sidebar(term, opts)
+	opts = opts or {}
 	local ui = require("toggleterm.ui")
+
+	-- If already open in another tabpage, close that window first so we dock cleanly here.
+	if term:is_open() and term.window and vim.api.nvim_win_is_valid(term.window) then
+		if vim.api.nvim_win_get_tabpage(term.window) ~= vim.api.nvim_get_current_tabpage() then
+			pcall(vim.api.nvim_win_close, term.window, true)
+			term.window = nil
+		end
+	end
 
 	-- If currently in a floating window, move to a regular window before splitting.
 	local cur = vim.api.nvim_get_current_win()
@@ -247,6 +281,7 @@ local function open_agent_sidebar(term)
 	vim.api.nvim_win_set_buf(win, term.bufnr)
 	term.window = win
 	term:__set_options()
+	vim.wo[win].winfixwidth = true
 
 	if not buf_ok then
 		term:spawn()
@@ -257,18 +292,25 @@ local function open_agent_sidebar(term)
 	if term.on_open then
 		term:on_open()
 	end
+
+	if not opts.skip_notify then
+		notify_mode_agent_changed()
+	end
 end
 
 local function bind_agent_open(term)
 	-- Force width every open; toggleterm defaults vertical size to 12 cols.
 	vim.cmd("vertical resize " .. agent_width())
+	if term.window and vim.api.nvim_win_is_valid(term.window) then
+		vim.wo[term.window].winfixwidth = true
+	end
 	vim.cmd("startinsert!")
 
 	local opts = { buffer = term.bufnr, silent = true, nowait = true }
 	-- Do not map <leader> here: Space+letter while chatting closes the split.
 	vim.keymap.set({ "n", "t" }, "<A-a>", function()
-		if term:is_open() then
-			term:close()
+		if is_agent_open_in_tab(term) then
+			close_agent_term(term)
 		else
 			open_agent_sidebar(term)
 		end
@@ -381,24 +423,17 @@ vim.api.nvim_create_autocmd("User", {
 	end,
 })
 
-local function toggle_cursor_agent()
-	-- If currently focused inside any managed agent terminal (local or remote), close it.
-	local active = find_current_managed_agent()
-	if active and active:is_open() then
-		active:close()
-		return
-	end
-
+local function resolve_agent_term()
 	local bin = cursor_agent_bin()
 	if not bin then
 		vim.notify("Cursor agent not found. Install Cursor CLI, then run: agent login", vim.log.levels.ERROR)
-		return
+		return nil
 	end
 
 	local ok, _ = pcall(require, "toggleterm.terminal")
 	if not ok then
 		vim.notify("toggleterm.nvim is not available", vim.log.levels.ERROR)
-		return
+		return nil
 	end
 
 	-- --force auto-allows tool/web prompts so y / Shift+Tab / Esc are not required in the split.
@@ -408,14 +443,65 @@ local function toggle_cursor_agent()
 
 	local remote_ok, remote = pcall(require, "remote")
 	local spec = remote_ok and remote.agent_spec and remote.agent_spec({ bin = bin, args = agent_args }) or nil
-	local term = spec and get_remote_agent_term(spec) or get_local_agent_term(local_cmd)
+	return spec and get_remote_agent_term(spec) or get_local_agent_term(local_cmd)
+end
 
-	if term:is_open() then
-		term:close()
+local function find_open_agent_in_tab(tabpage)
+	local target_tab = tabpage or vim.api.nvim_get_current_tabpage()
+	if is_agent_open_in_tab(agent_term, target_tab) then
+		return agent_term
+	end
+	for _, entry in pairs(remote_agent_terms) do
+		if is_agent_open_in_tab(entry.term, target_tab) then
+			return entry.term
+		end
+	end
+	return nil
+end
+
+local function toggle_cursor_agent()
+	-- If currently focused inside any managed agent terminal (local or remote), close it.
+	local active = find_current_managed_agent()
+	if active and is_agent_open_in_tab(active) then
+		close_agent_term(active)
+		return
+	end
+
+	local term = resolve_agent_term()
+	if not term then
+		return
+	end
+
+	if is_agent_open_in_tab(term) then
+		close_agent_term(term)
 	else
 		open_agent_sidebar(term)
 	end
 end
+
+_G.ynvim_agent = {
+	toggle = toggle_cursor_agent,
+	width = agent_width,
+	get_open_window = function(tabpage)
+		local term = find_open_agent_in_tab(tabpage)
+		return term and term.window or nil
+	end,
+	open = function(opts)
+		local term = resolve_agent_term()
+		if not term then
+			return
+		end
+		if not is_agent_open_in_tab(term) then
+			open_agent_sidebar(term, opts)
+		end
+	end,
+	close = function(opts)
+		local open_term = find_open_agent_in_tab()
+		if open_term then
+			close_agent_term(open_term, opts)
+		end
+	end,
+}
 
 vim.keymap.set("n", "<leader>a", toggle_cursor_agent, {
 	desc = "Toggle Cursor Agent (right split)",
